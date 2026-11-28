@@ -11,6 +11,7 @@
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
+    "start:local": "MONGO_URI=mongodb://localhost:27018/booking_dev_local NODE_ENV=development nest start --watch",
     "start:prod": "node dist/main",
     "migrate": "ts-node --project tsconfig.json src/migrate-barber-to-professional.ts",
     "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",

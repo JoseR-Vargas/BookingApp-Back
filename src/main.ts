@@ -2,6 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { DomainErrorFilter } from './shared/infrastructure/http/domain-error.filter';
+import { remoteDatabaseWarning } from './shared/infrastructure/database-target';
 
 export async function createApp(): Promise<NestExpressApplication> {
   // rawBody: the WhatsApp webhook signature is computed over the raw bytes.
@@ -52,6 +53,12 @@ export function configureApp(app: NestExpressApplication): void {
 }
 
 async function bootstrap() {
+  // A machine with the `.env` of production would run destructive actions on the real data.
+  const warning = remoteDatabaseWarning(
+    process.env.MONGO_URI,
+    process.env.NODE_ENV,
+  );
+  if (warning) console.warn(`\n${warning}\n`);
   const app = await createApp();
   const port = process.env.PORT || 3000;
   await app.listen(port, '0.0.0.0');
