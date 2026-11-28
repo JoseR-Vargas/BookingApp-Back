@@ -7,7 +7,7 @@ navegador ve un solo sitio y la cookie de sesión del admin viaja sin problemas.
 ## 1. En Vercel: agregar el dominio al proyecto del FRONT
 
 1. Abrí el proyecto del front en Vercel → **Settings → Domains**.
-2. **Add Existing** → escribí el dominio, por ejemplo `tunegocio.com`.
+2. **Add Existing** → escribí el dominio, por ejemplo `bookingapp.lat`.
 3. Vercel te muestra los registros DNS que tenés que poner en Hostinger. **Copiá los valores
    exactos que te muestre**: cada proyecto puede tener direcciones distintas.
 4. Vercel va a pedirte un registro **TXT** en `_vercel` (verificación de propiedad). Copiá el valor
@@ -33,9 +33,9 @@ En hPanel → **Dominios → zona DNS → Administrar** (o "DNS zone"):
 Los cambios de DNS tardan desde unos minutos hasta 24 horas. Para verificar:
 
 ```bash
-dig A tunegocio.com +short
-dig CNAME www.tunegocio.com +short
-dig TXT _vercel.tunegocio.com +short
+dig A bookingapp.lat +short
+dig CNAME www.bookingapp.lat +short
+dig TXT _vercel.bookingapp.lat +short
 ```
 
 ## 3. En Vercel: el `www`
@@ -50,8 +50,8 @@ En Vercel, proyecto del back → **Settings → Environment Variables**:
 
 | Variable | Valor |
 | --- | --- |
-| `ALLOWED_ORIGINS` | `https://tunegocio.com,https://www.tunegocio.com` |
-| `PUBLIC_APP_URL` | `https://tunegocio.com` |
+| `ALLOWED_ORIGINS` | `https://bookingapp.lat,https://www.bookingapp.lat` |
+| `PUBLIC_APP_URL` | `https://bookingapp.lat` |
 
 - `ALLOWED_ORIGINS`: los sitios que pueden llamar la API directamente. El front casi siempre va por
   el proxy (mismo origen), así que esto es la red de seguridad.
@@ -70,16 +70,16 @@ a mano (o cambiar la configuración para que apunte a `master` y hacer merge).
 
 ```bash
 # El sitio responde con el certificado del dominio
-curl -sI https://tunegocio.com | head -1
+curl -sI https://bookingapp.lat | head -1
 
 # La API pasa por el proxy del front (mismo origen)
-curl -s https://tunegocio.com/api/catalog | head -c 120
+curl -s https://bookingapp.lat/api/catalog | head -c 120
 
 # La cookie de sesión: entrar y que el panel no tire 401
 # (en el navegador: /n/<tu-negocio>/login → Configuración → Usuarios)
 ```
 
-Si `https://tunegocio.com/api/catalog` devuelve la lista de profesionales, el proxy está bien.
+Si `https://bookingapp.lat/api/catalog` devuelve la lista de profesionales, el proxy está bien.
 Si devuelve un error de CORS, falta `ALLOWED_ORIGINS` (o falta el redeploy del back).
 
 ## 7. Lo que NO hay que tocar

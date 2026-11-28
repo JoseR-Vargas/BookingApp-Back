@@ -8,6 +8,10 @@
 
 /** The origins of the front that may call the backend directly. */
 export const DEFAULT_ALLOWED_ORIGINS = [
+  // The domain of the product (the one the customers use).
+  'https://www.bookingapp.lat',
+  'https://bookingapp.lat',
+  // The address of the deployment on Vercel, while it is the one in use.
   'https://booking-app-front-peach.vercel.app',
 ];
 

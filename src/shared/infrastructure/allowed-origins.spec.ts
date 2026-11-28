@@ -11,6 +11,7 @@ describe('allowedOrigins', () => {
     });
     expect(origins).toContain('https://tunegocio.com');
     expect(origins).toContain('https://www.tunegocio.com');
+    expect(origins).toContain('https://www.bookingapp.lat');
     expect(origins).toContain('https://booking-app-front-peach.vercel.app');
   });
 
@@ -22,7 +23,7 @@ describe('allowedOrigins', () => {
 
   it('never repeats an origin', () => {
     const origins = allowedOrigins({
-      ALLOWED_ORIGINS: 'https://booking-app-front-peach.vercel.app',
+      ALLOWED_ORIGINS: 'https://www.bookingapp.lat',
     });
     expect(origins.length).toBe(new Set(origins).size);
   });

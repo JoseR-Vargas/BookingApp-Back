@@ -16,6 +16,11 @@ export async function createApp(): Promise<NestExpressApplication> {
 
 /** HTTP setup shared by the server and its tests: body parsing, prefix, CORS, domain errors. */
 export function configureApp(app: NestExpressApplication): void {
+  // Behind a proxy (Vercel) the application sees HTTP: without this, `request.secure` is false
+  // (the session cookie would travel without `Secure`) and `request.ip` is the proxy's address
+  // (the limits per IP would count every visitor as one).
+  app.set('trust proxy', 1);
+
   // A 200 KB logo is ~270 KB in base64, above the 100kb default. Nest passes
   // the app's `rawBody` option to this parser, so the webhook keeps req.rawBody.
   app.useBodyParser('json', { limit: '1mb' });
