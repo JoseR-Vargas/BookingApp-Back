@@ -111,6 +111,27 @@ describe('configureApp', () => {
     expect(allowed.toLowerCase()).toContain('x-admin-username');
   });
 
+  it('allows the X-Platform-Key header in CORS preflights', async () => {
+    const res = await request(app.getHttpServer())
+      .options('/api/platform/tenants')
+      .set('Origin', 'http://localhost:5173')
+      .set('Access-Control-Request-Method', 'GET')
+      .set('Access-Control-Request-Headers', 'x-platform-key');
+    const allowed = String(res.headers['access-control-allow-headers'] ?? '');
+    expect(allowed.toLowerCase()).toContain('x-platform-key');
+  });
+
+  it('allows the DELETE method of the platform routes in CORS preflights', async () => {
+    const res = await request(app.getHttpServer())
+      .options('/api/platform/tenants/6b099a2a7bdb12fccabd974f')
+      .set('Origin', 'http://localhost:5173')
+      .set('Access-Control-Request-Method', 'DELETE')
+      .set('Access-Control-Request-Headers', 'content-type,x-platform-key');
+    expect(res.status).toBe(204);
+    const allowed = String(res.headers['access-control-allow-headers'] ?? '');
+    expect(allowed.toLowerCase()).toContain('x-platform-key');
+  });
+
   it('keeps the /api prefix', async () => {
     await request(app.getHttpServer()).get('/api/branding').expect(200);
     await request(app.getHttpServer()).get('/branding').expect(404);

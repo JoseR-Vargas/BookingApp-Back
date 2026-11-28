@@ -17,6 +17,7 @@ import {
   TenantScope,
 } from '../shared/application/tenant-context.port';
 import { TenantService } from '../tenancy/application/tenant.service';
+import { allowedOrigins } from '../shared/infrastructure/allowed-origins';
 
 /** The room every socket of a business joins (spec 18). */
 export const tenantRoom = (tenantId: string): string => `tenant:${tenantId}`;
@@ -25,7 +26,7 @@ export const tenantRoom = (tenantId: string): string => `tenant:${tenantId}`;
   cors: {
     origin:
       process.env.NODE_ENV === 'production'
-        ? ['https://booking-app-front-peach.vercel.app']
+        ? allowedOrigins(process.env)
         : true,
     credentials: true,
   },

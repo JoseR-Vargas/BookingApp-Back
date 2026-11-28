@@ -1,4 +1,5 @@
 import {
+  Req,
   Body,
   Controller,
   Delete,
@@ -7,12 +8,13 @@ import {
   Post,
   Res,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { LoginAdminUseCase } from '../../application/use-cases/login-admin.use-case';
 import { LogoutAdminUseCase } from '../../application/use-cases/logout-admin.use-case';
 import { PublicAdminUser, toPublicAdminUser } from './admin-user.presenter';
 import { parseLoginInput } from './admin-user.input';
 import { respondAuth } from './respond-auth';
+import { isSecureRequest } from './session-cookie';
 import {
   SESSION_COOKIE,
   readSessionToken,
@@ -38,6 +40,7 @@ export class AdminLoginController {
   async enter(
     @Body() body: unknown,
     @Headers('user-agent') userAgent: string | undefined,
+    @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<{ ok: true; user: PublicAdminUser }> {
     const outcome = respondAuth(
@@ -49,7 +52,7 @@ export class AdminLoginController {
     response.cookie(
       SESSION_COOKIE,
       outcome.token,
-      sessionCookieOptions(outcome.expiresAt),
+      sessionCookieOptions(outcome.expiresAt, isSecureRequest(request)),
     );
     return { ok: true, user: toPublicAdminUser(outcome.user) };
   }
@@ -57,11 +60,15 @@ export class AdminLoginController {
   @Delete()
   async leave(
     @Headers('cookie') cookie: string | undefined,
+    @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<{ ok: true }> {
     const token = readSessionToken(cookie);
     if (token) await this.logout.execute(token);
-    response.clearCookie(SESSION_COOKIE, sessionCookieOptions());
+    response.clearCookie(
+      SESSION_COOKIE,
+      sessionCookieOptions(undefined, isSecureRequest(request)),
+    );
     return { ok: true };
   }
 }

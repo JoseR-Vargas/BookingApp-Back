@@ -219,3 +219,15 @@ the client) and the front asks every 5 seconds while the tab is visible.
   when it works, marks them too).
 - When the backend moves to a host with a long-running process, the socket comes back and both paths
   keep working.
+
+## Working locally without touching the real data
+
+A developer machine with the `.env` of production runs destructive actions (deleting a business,
+the tests of the panel) against the real database. Two guards:
+
+- `npm run start:local` forces `MONGO_URI=mongodb://localhost:27018/booking_dev_local` and
+  `NODE_ENV=development`, whatever the `.env` says (the environment wins over the file). It needs
+  the Docker Mongo of the tests (`docker run -d --name booking-e2e-mongo -p 27018:27017 mongo`).
+- At startup the application prints a loud warning when it is NOT in production but its database
+  is remote (`src/shared/infrastructure/database-target.ts`). The warning never prints the
+  credentials, only the host.

@@ -159,21 +159,28 @@ describe('Admin accounts over HTTP (in-memory adapters)', () => {
       expect(JSON.stringify(res.body)).not.toMatch(/passwordHash|token/i);
     });
 
-    it('marks the cookie Secure in production', async () => {
+    it('marks the cookie Secure when the visitor arrived through HTTPS', async () => {
       await seed('biz-a', 'ana@example.com', 'owner');
-      const saved = process.env.NODE_ENV;
-      process.env.NODE_ENV = 'production';
-      try {
-        const res = await server()
-          .post('/api/admin/session')
-          .send({ email: 'ana@example.com', password: PASSWORD })
-          .expect(200);
-        const [cookie] = res.headers['set-cookie'] as unknown as string[];
-        expect(cookie).toContain('Secure');
-        expect(cookie).toContain('HttpOnly');
-      } finally {
-        process.env.NODE_ENV = saved;
-      }
+      // Behind a proxy (Vercel) the application sees HTTP: the header says how the browser came.
+      const res = await server()
+        .post('/api/admin/session')
+        .set('x-forwarded-proto', 'https')
+        .send({ email: 'ana@example.com', password: PASSWORD })
+        .expect(200);
+      const [cookie] = res.headers['set-cookie'] as unknown as string[];
+      expect(cookie).toContain('Secure');
+      expect(cookie).toContain('HttpOnly');
+    });
+
+    it('leaves the cookie without Secure on a plain connection (the local development)', async () => {
+      await seed('biz-a', 'ana@example.com', 'owner');
+      const res = await server()
+        .post('/api/admin/session')
+        .send({ email: 'ana@example.com', password: PASSWORD })
+        .expect(200);
+      const [cookie] = res.headers['set-cookie'] as unknown as string[];
+      expect(cookie).not.toContain('Secure');
+      expect(cookie).toContain('HttpOnly');
     });
 
     it('GET /session answers the account for a session and { ok: true } for the key', async () => {
