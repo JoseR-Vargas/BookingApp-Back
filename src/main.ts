@@ -40,6 +40,8 @@ export function configureApp(app: NestExpressApplication): void {
       'Accept',
       'X-Admin-Username',
       'X-Tenant',
+      // The owner panel of the system (spec 25): it sends the platform key.
+      'X-Platform-Key',
     ],
     exposedHeaders: ['Content-Type', 'Authorization'],
     preflightContinue: false,
