@@ -3,6 +3,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { DomainErrorFilter } from './shared/infrastructure/http/domain-error.filter';
 import { remoteDatabaseWarning } from './shared/infrastructure/database-target';
+import { allowedOrigins } from './shared/infrastructure/allowed-origins';
 
 export async function createApp(): Promise<NestExpressApplication> {
   // rawBody: the WhatsApp webhook signature is computed over the raw bytes.
@@ -29,10 +30,12 @@ export function configureApp(app: NestExpressApplication): void {
 
   // Configuración CORS más permisiva para producción
   const corsOptions = {
+    // In production only the origins of the environment (the front of the project and its custom
+    // domains); in development any origin, so the local front can talk to it.
     origin:
       process.env.NODE_ENV === 'production'
-        ? ['https://booking-app-front-peach.vercel.app']
-        : true, // En desarrollo permite cualquier origen
+        ? allowedOrigins(process.env)
+        : true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
     credentials: true,
     allowedHeaders: [
