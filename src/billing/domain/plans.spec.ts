@@ -11,14 +11,14 @@ describe('plans (system configuration)', () => {
       reminders: false,
     });
     expect(planById('pro').limits).toEqual({
-      professionals: 3,
+      professionals: 12,
       locations: 2,
       bookingsPerMonth: 500,
       publicPage: true,
       reminders: true,
     });
     expect(planById('negocio').limits).toEqual({
-      professionals: 10,
+      professionals: 20,
       locations: 5,
       bookingsPerMonth: 2000,
       publicPage: true,

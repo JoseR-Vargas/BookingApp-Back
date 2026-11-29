@@ -18,7 +18,7 @@ import * as request from 'supertest';
 import { AppModule } from '../app.module';
 import { configureApp } from '../main';
 import { TenantService } from '../tenancy/application/tenant.service';
-import { signFakeWebhook } from './infrastructure/payment/fake-payment.gateway';
+import { signFakeWebhook } from '../payments/infrastructure/fake/fake-payment.gateway';
 
 const SECRET = 'billing-int-secret';
 const KEY = { Authorization: 'Bearer billing-int-key' };
@@ -186,7 +186,7 @@ describe('Plans and billing (integration)', () => {
       currentPeriodEnd: '2099-01-15T00:00:00.000Z',
       cancelAtPeriodEnd: false,
       limits: {
-        professionals: 3,
+        professionals: 12,
         locations: 2,
         bookingsPerMonth: 500,
         publicPage: true,
@@ -303,7 +303,8 @@ describe('Plans and billing (integration)', () => {
   it('enforces the limit of professionals with a 403 that names the limit and the plan, and never blocks reads', async () => {
     const b = await business('Limite Profesionales');
     await subscribe(b, 'pro', { currentPeriodEnd: '2099-01-15T00:00:00.000Z' });
-    for (const name of ['Dos', 'Tres']) {
+    // The business starts with one professional: eleven more fill the twelve of the plan.
+    for (const name of Array.from({ length: 11 }, (_, i) => `Pro ${i + 2}`)) {
       await http()
         .post('/api/admin/professionals')
         .set(b.as)
@@ -313,16 +314,16 @@ describe('Plans and billing (integration)', () => {
     const blocked = await http()
       .post('/api/admin/professionals')
       .set(b.as)
-      .send({ name: 'Cuatro', specialty: 'Barber', experience: '1' });
+      .send({ name: 'Pro 13', specialty: 'Barber', experience: '1' });
     expect(blocked.status).toBe(403);
     expect((blocked.body as { message: string }).message).toBe(
-      'Alcanzaste el límite de profesionales del plan Pro (3 profesionales). Contrata el plan Negocio (hasta 10 profesionales) para ampliarlo.',
+      'Alcanzaste el límite de profesionales del plan Pro (12 profesionales). Contrata el plan Negocio (hasta 20 profesionales) para ampliarlo.',
     );
     expect(
       await connection
         .collection('professionals')
         .countDocuments({ tenantId: new Types.ObjectId(b.id) }),
-    ).toBe(3);
+    ).toBe(12);
     // Reads and availability keep working.
     await http().get('/api/admin/catalog').set(b.as).expect(200);
     await http()

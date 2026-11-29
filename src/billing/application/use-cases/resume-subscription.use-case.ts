@@ -5,7 +5,10 @@ import { CLOCK, Clock } from '../../../shared/application/clock.port';
 import { Result, ok } from '../../../shared/domain/result';
 import { Subscription } from '../../domain/subscription';
 import { resumeSubscription } from '../../domain/subscription.rules';
-import { PAYMENT_GATEWAY, PaymentGateway } from '../ports/payment-gateway.port';
+import {
+  PAYMENT_GATEWAY,
+  RecurringController,
+} from '../../../payments/application/ports/payment-gateway.port';
 import {
   SUBSCRIPTION_READER,
   SUBSCRIPTION_WRITER,
@@ -18,7 +21,7 @@ export class ResumeSubscriptionUseCase {
   constructor(
     @Inject(SUBSCRIPTION_READER) private readonly reader: SubscriptionReader,
     @Inject(SUBSCRIPTION_WRITER) private readonly writer: SubscriptionWriter,
-    @Inject(PAYMENT_GATEWAY) private readonly gateway: PaymentGateway,
+    @Inject(PAYMENT_GATEWAY) private readonly gateway: RecurringController,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 

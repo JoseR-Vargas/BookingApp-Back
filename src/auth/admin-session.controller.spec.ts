@@ -181,7 +181,7 @@ describe('AdminSessionController plan (spec 23)', () => {
         currentPeriodEnd: end,
         cancelAtPeriodEnd: true,
         limits: {
-          professionals: 3,
+          professionals: 12,
           locations: 2,
           bookingsPerMonth: 500,
           publicPage: true,
@@ -198,7 +198,7 @@ describe('AdminSessionController plan (spec 23)', () => {
         currentPeriodEnd: end.toISOString(),
         cancelAtPeriodEnd: true,
         limits: {
-          professionals: 3,
+          professionals: 12,
           locations: 2,
           bookingsPerMonth: 500,
           publicPage: true,

@@ -10,7 +10,9 @@ import { HandlePaymentWebhookUseCase } from '../../application/use-cases/handle-
 import { ResumeSubscriptionUseCase } from '../../application/use-cases/resume-subscription.use-case';
 import { StartCheckoutUseCase } from '../../application/use-cases/start-checkout.use-case';
 import { buildBilling, signedEvent } from '../../billing.testing';
-import { signFakeWebhook } from '../payment/fake-payment.gateway';
+import { signFakeWebhook } from '../../../payments/infrastructure/fake/fake-payment.gateway';
+import { PLAN_PRICES } from '../../application/ports/plan-prices.port';
+import { EnvPlanPrices } from '../config/env-plan-prices';
 import { PaymentWebhookController } from './payment-webhook.controller';
 import { SubscriptionController } from './subscription.controller';
 
@@ -29,6 +31,13 @@ describe('billing HTTP (in-memory adapters)', () => {
         { provide: CancelSubscriptionUseCase, useValue: b.cancel },
         { provide: ResumeSubscriptionUseCase, useValue: b.resume },
         { provide: HandlePaymentWebhookUseCase, useValue: b.webhook },
+        {
+          provide: PLAN_PRICES,
+          useValue: new EnvPlanPrices({
+            PLAN_PRICE_PRO: '390',
+            PLAN_PRICE_NEGOCIO: '990',
+          }),
+        },
       ],
     })
       .overrideGuard(AdminKeyGuard)
@@ -83,28 +92,31 @@ describe('billing HTTP (in-memory adapters)', () => {
               publicPage: false,
               reminders: false,
             },
+            price: null,
           },
           {
             id: 'pro',
             name: 'Pro',
             limits: {
-              professionals: 3,
+              professionals: 12,
               locations: 2,
               bookingsPerMonth: 500,
               publicPage: true,
               reminders: true,
             },
+            price: { amount: 390, currency: 'UYU' },
           },
           {
             id: 'negocio',
             name: 'Negocio',
             limits: {
-              professionals: 10,
+              professionals: 20,
               locations: 5,
               bookingsPerMonth: 2000,
               publicPage: true,
               reminders: true,
             },
+            price: { amount: 990, currency: 'UYU' },
           },
         ],
         subscription: null,
@@ -158,7 +170,7 @@ describe('billing HTTP (in-memory adapters)', () => {
         currentPeriodEnd: '2026-12-25T10:00:00.000Z',
         cancelAtPeriodEnd: false,
         limits: {
-          professionals: 3,
+          professionals: 12,
           locations: 2,
           bookingsPerMonth: 500,
           publicPage: true,

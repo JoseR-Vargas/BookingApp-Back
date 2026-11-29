@@ -17,8 +17,8 @@ import { HandlePaymentWebhookUseCase } from '../../application/use-cases/handle-
 import {
   PAYMENT_GATEWAY,
   PaymentGateway,
-} from '../../application/ports/payment-gateway.port';
-import { signFakeWebhook } from '../payment/fake-payment.gateway';
+} from '../../../payments/application/ports/payment-gateway.port';
+import { signFakeWebhook } from '../../../payments/infrastructure/fake/fake-payment.gateway';
 
 interface FakeCheckoutBody {
   plan?: unknown;

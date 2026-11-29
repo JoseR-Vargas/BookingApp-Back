@@ -3,12 +3,19 @@ import {
   Controller,
   Get,
   HttpCode,
+  Inject,
   Post,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { AdminKeyGuard } from '../../../auth/admin-key.guard';
+import type { AdminRequest } from '../../../auth/infrastructure/http/admin-actor';
 import { Roles } from '../../../auth/infrastructure/http/roles.decorator';
 import { respond } from '../../../shared/infrastructure/http/respond';
+import {
+  PLAN_PRICES,
+  PlanPrices,
+} from '../../application/ports/plan-prices.port';
 import { CancelSubscriptionUseCase } from '../../application/use-cases/cancel-subscription.use-case';
 import { GetSubscriptionStatusUseCase } from '../../application/use-cases/get-subscription-status.use-case';
 import { ResumeSubscriptionUseCase } from '../../application/use-cases/resume-subscription.use-case';
@@ -39,6 +46,7 @@ export class SubscriptionController {
     private readonly checkout: StartCheckoutUseCase,
     private readonly cancelSubscription: CancelSubscriptionUseCase,
     private readonly resumeSubscription: ResumeSubscriptionUseCase,
+    @Inject(PLAN_PRICES) private readonly prices: PlanPrices,
   ) {}
 
   @Get()
@@ -50,9 +58,15 @@ export class SubscriptionController {
   @HttpCode(200)
   async startCheckout(
     @Body() body: { planId?: unknown } | undefined,
+    @Req() request: AdminRequest,
   ): Promise<{ checkoutUrl: string }> {
+    // The gateway asks for the email of whoever pays: the account of the owner in this session.
+    const actor = request.adminActor;
     const { checkoutUrl } = respond(
-      await this.checkout.execute({ planId: body?.planId }),
+      await this.checkout.execute({
+        planId: body?.planId,
+        payerEmail: actor?.kind === 'session' ? actor.user.email : undefined,
+      }),
     );
     return { checkoutUrl };
   }
@@ -74,7 +88,7 @@ export class SubscriptionController {
   private async state(): Promise<SubscriptionState> {
     const plan = respond(await this.status.execute());
     return {
-      plans: publicPlanCatalog(),
+      plans: publicPlanCatalog(this.prices),
       subscription: plan ? toPublicPlan(plan) : null,
     };
   }

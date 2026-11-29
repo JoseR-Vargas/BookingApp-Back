@@ -1,5 +1,5 @@
+import { describePaymentGatewayContract } from '../../application/ports/payment-gateway.contract';
 import { FakePaymentGateway, signFakeWebhook } from './fake-payment.gateway';
-import { selectPaymentGateway } from './payment-gateway.factory';
 
 const SECRET = 'test-secret';
 const gateway = new FakePaymentGateway({
@@ -20,14 +20,15 @@ const body = (over: Record<string, unknown> = {}) =>
 
 describe('FakePaymentGateway', () => {
   it('creates a deterministic payment with a local checkout link', async () => {
-    const first = await gateway.createCheckout({
-      tenantSlug: 'sur',
-      planId: 'pro',
-    });
-    const second = await gateway.createCheckout({
-      tenantSlug: 'sur',
-      planId: 'pro',
-    });
+    const request = {
+      reference: 'sur:pro',
+      description: 'Plan Pro',
+      amount: 190,
+      currency: 'UYU',
+      metadata: { tenant: 'sur', plan: 'pro' },
+    };
+    const first = await gateway.createCheckout(request);
+    const second = await gateway.createCheckout(request);
     expect(first).toEqual(second);
     expect(first.externalPaymentId).toBe('fake_pay_sur_pro');
     const url = new URL(first.checkoutUrl);
@@ -66,8 +67,7 @@ describe('FakePaymentGateway', () => {
     expect(gateway.parseEvent(body())).toEqual({
       id: 'evt_1',
       type: 'payment.succeeded',
-      tenantSlug: 'sur',
-      planId: 'pro',
+      metadata: { tenant: 'sur', plan: 'pro' },
       externalPaymentId: 'fake_pay_sur_pro',
       currentPeriodEnd: new Date('2026-12-25T10:00:00.000Z'),
     });
@@ -81,8 +81,7 @@ describe('FakePaymentGateway', () => {
     ).toEqual({
       id: 'e',
       type: 'payment.failed',
-      tenantSlug: 'sur',
-      planId: null,
+      metadata: { tenant: 'sur' },
       externalPaymentId: null,
       currentPeriodEnd: null,
     });
@@ -94,7 +93,6 @@ describe('FakePaymentGateway', () => {
     ['no id', JSON.stringify({ type: 'x', tenantSlug: 's' })],
     ['no type', JSON.stringify({ id: 'x', tenantSlug: 's' })],
     ['no tenantSlug', JSON.stringify({ id: 'x', type: 'x' })],
-    ['an unknown plan', body({ planId: 'enterprise' })],
     ['an invalid date', body({ currentPeriodEnd: 'tomorrow' })],
   ])('does not understand %s', (_name, raw) => {
     expect(gateway.parseEvent(raw)).toBeNull();
@@ -110,48 +108,16 @@ describe('FakePaymentGateway', () => {
   });
 });
 
-describe('selectPaymentGateway (PAYMENT_GATEWAY)', () => {
-  it('defaults to the fake gateway', () => {
-    expect(selectPaymentGateway({})).toBeInstanceOf(FakePaymentGateway);
-    expect(selectPaymentGateway({ PAYMENT_GATEWAY: 'fake' })).toBeInstanceOf(
-      FakePaymentGateway,
-    );
-    expect(selectPaymentGateway({ PAYMENT_GATEWAY: '  ' })).toBeInstanceOf(
-      FakePaymentGateway,
-    );
-  });
-
-  it('uses PAYMENT_WEBHOOK_SECRET to sign and verify', () => {
-    const chosen = selectPaymentGateway({ PAYMENT_WEBHOOK_SECRET: 'abc' });
-    expect(chosen.verifySignature('x', signFakeWebhook('abc', 'x'))).toBe(true);
-  });
-
-  it('uses PAYMENT_FAKE_CHECKOUT_URL for the checkout link', async () => {
-    const chosen = selectPaymentGateway({
-      PAYMENT_FAKE_CHECKOUT_URL: 'http://localhost:9/pay',
+describePaymentGatewayContract('FakePaymentGateway', () => ({
+  gateway,
+  successWebhook: (request) => {
+    const rawBody = JSON.stringify({
+      id: 'evt_contract',
+      type: 'payment.succeeded',
+      tenantSlug: request.metadata.tenant,
+      planId: request.metadata.plan,
+      externalPaymentId: 'fake_pay_sur_pro',
     });
-    const { checkoutUrl } = await chosen.createCheckout({
-      tenantSlug: 'a',
-      planId: 'pro',
-    });
-    expect(checkoutUrl.startsWith('http://localhost:9/pay?')).toBe(true);
-  });
-
-  it('fails at startup, naming the value and the supported ones, for an unknown gateway', () => {
-    expect(() => selectPaymentGateway({ PAYMENT_GATEWAY: 'stripe' })).toThrow(
-      'PAYMENT_GATEWAY="stripe" is not supported. Supported values: fake.',
-    );
-  });
-
-  it('refuses to run in production without PAYMENT_WEBHOOK_SECRET', () => {
-    expect(() => selectPaymentGateway({ NODE_ENV: 'production' })).toThrow(
-      'PAYMENT_WEBHOOK_SECRET is required in production.',
-    );
-    expect(() =>
-      selectPaymentGateway({
-        NODE_ENV: 'production',
-        PAYMENT_WEBHOOK_SECRET: 's',
-      }),
-    ).not.toThrow();
-  });
-});
+    return { rawBody, signature: signFakeWebhook(SECRET, rawBody) };
+  },
+}));

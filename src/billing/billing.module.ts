@@ -9,7 +9,11 @@ import { PLAN_GATE } from '../shared/application/plan-gate.port';
 import { SystemClock } from '../shared/infrastructure/system.clock';
 import { TenancyModule } from '../tenancy/tenancy.module';
 import { PAYMENT_EVENT_LOG } from './application/ports/payment-event-log.port';
-import { PAYMENT_GATEWAY } from './application/ports/payment-gateway.port';
+import { PaymentsModule } from '../payments/payments.module';
+import { CHECKOUT_RETURN } from './application/ports/checkout-return.port';
+import { PLAN_PRICES } from './application/ports/plan-prices.port';
+import { EnvCheckoutReturn } from './infrastructure/config/env-checkout-return';
+import { createPlanPrices } from './infrastructure/config/env-plan-prices';
 import { PLAN_USAGE_READER } from './application/ports/plan-usage.reader';
 import { SUBSCRIPTION_DIRECTORY } from './application/ports/subscription-directory.port';
 import { SUBSCRIPTION_ADMINISTRATOR } from './application/ports/subscription-administrator.port';
@@ -25,9 +29,9 @@ import { HandlePaymentWebhookUseCase } from './application/use-cases/handle-paym
 import { ResumeSubscriptionUseCase } from './application/use-cases/resume-subscription.use-case';
 import { StartCheckoutUseCase } from './application/use-cases/start-checkout.use-case';
 import { FakeCheckoutController } from './infrastructure/http/fake-checkout.controller';
+import { PublicPlansController } from './infrastructure/http/public-plans.controller';
 import { PaymentWebhookController } from './infrastructure/http/payment-webhook.controller';
 import { SubscriptionController } from './infrastructure/http/subscription.controller';
-import { selectPaymentGateway } from './infrastructure/payment/payment-gateway.factory';
 import { MongoPaymentEventLog } from './infrastructure/persistence/mongo/mongo-payment-event.log';
 import { MongoPlanUsageReader } from './infrastructure/persistence/mongo/mongo-plan-usage.reader';
 import { MongoSubscriptionRepository } from './infrastructure/persistence/mongo/mongo-subscription.repository';
@@ -47,6 +51,8 @@ import { SubscriptionPlanGate } from './infrastructure/subscription-plan-gate';
   imports: [
     // The business of the request, its scope and the tenant service.
     TenancyModule,
+    // The payment gateway (spec 29): its own module, reusable outside billing.
+    PaymentsModule,
     MongooseModule.forFeature([
       { name: SubscriptionRecord.name, schema: SubscriptionSchema },
       { name: PaymentEventRecord.name, schema: PaymentEventSchema },
@@ -54,6 +60,7 @@ import { SubscriptionPlanGate } from './infrastructure/subscription-plan-gate';
   ],
   controllers: [
     SubscriptionController,
+    PublicPlansController,
     PaymentWebhookController,
     FakeCheckoutController,
   ],
@@ -70,10 +77,12 @@ import { SubscriptionPlanGate } from './infrastructure/subscription-plan-gate';
       provide: SUBSCRIPTION_ADMINISTRATOR,
       useClass: MongoSubscriptionAdministrator,
     },
-    // PAYMENT_GATEWAY picks the adapter (default `fake`); a bad value throws here.
+    // What the plans cost (a missing price throws at startup with a real gateway) and where the
+    // payer comes back to.
+    { provide: PLAN_PRICES, useFactory: () => createPlanPrices(process.env) },
     {
-      provide: PAYMENT_GATEWAY,
-      useFactory: () => selectPaymentGateway(process.env),
+      provide: CHECKOUT_RETURN,
+      useFactory: () => new EnvCheckoutReturn(process.env),
     },
     { provide: CLOCK, useClass: SystemClock },
     { provide: PLAN_GATE, useClass: SubscriptionPlanGate },
