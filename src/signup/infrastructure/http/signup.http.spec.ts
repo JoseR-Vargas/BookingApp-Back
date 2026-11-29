@@ -78,6 +78,13 @@ describe('POST /api/signup (in-memory adapters)', () => {
     expect(JSON.stringify(res.body)).not.toContain('a-long-password');
   });
 
+  it('marks the session cookie Secure when the visitor arrived through HTTPS (behind the proxy)', async () => {
+    const res = await post().set('x-forwarded-proto', 'https');
+    expect(res.status).toBe(201);
+    const cookie = (res.headers['set-cookie'] as unknown as string[])[0];
+    expect(cookie).toContain('Secure');
+  });
+
   it('uses the slug the person typed', async () => {
     const res = await post(body({ slug: 'Mi-Local' }));
     expect(res.status).toBe(201);

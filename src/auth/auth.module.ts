@@ -76,6 +76,9 @@ import { MongoAdminUserRepository } from './infrastructure/persistence/mongo/mon
     RotateAdminPasswordUseCase,
   ],
   exports: [
+    // The owner of the platform (spec 27) hashes passwords and issues tokens the same way.
+    PASSWORD_HASHER,
+    SESSION_TOKENS,
     AuthenticateAdminSessionUseCase,
     CreateAdminUserUseCase,
     LoginAdminUseCase,

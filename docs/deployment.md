@@ -95,3 +95,32 @@ El backend en Vercel es *serverless*: no puede mantener el socket abierto, así 
 las reservas nuevas **sondeando** cada 5 segundos (`GET /api/bookings/ids`). Con el dominio propio
 no cambia: es una limitación del hosting, no del dominio. Si querés avisos instantáneos, el backend
 tiene que mudarse a un host con proceso vivo (Render, Fly, Railway).
+
+## El dueño de la plataforma (`/owner`)
+
+El panel de todos los negocios vive aparte, en `https://www.bookingapp.lat/owner`. No hay ningún
+enlace hacia él en el sitio: se entra escribiendo la dirección. Se abre con un correo y una contraseña
+propios, que **no** son los de ningún negocio.
+
+La cuenta no se puede crear desde la web (un registro abierto sería una puerta a toda la
+plataforma). Se crea desde tu computadora, apuntando a la base de producción:
+
+```bash
+cd BookingApp_Back
+npm run owner:create -- --email tu-correo@ejemplo.com
+# te pide la contraseña (10 a 128 caracteres) sin mostrarla en pantalla
+```
+
+- El comando usa el `MONGO_URI` de tu `.env`: si apunta a Atlas de producción, crea la cuenta allí.
+- Si el correo ya existe, el comando falla. Para reponer una contraseña olvidada, borrá la cuenta en
+  la colección `owner_users` y volvé a correr el comando.
+- La sesión dura 7 días y vive en una cookie `owner_session` (`HttpOnly`, distinta de la de los
+  negocios). Después de 5 intentos de ingreso desde una misma IP en 15 minutos, el login responde 429.
+- La clave `PLATFORM_API_KEY` sigue sirviendo, pero solo para scripts (`x-platform-key`): el navegador
+  ya no la guarda.
+
+## La raíz del dominio
+
+`https://www.bookingapp.lat/` muestra el sitio del producto (planes y alta). El negocio por defecto
+responde en `/n/principal`. Sus rutas anteriores (`/disponibilidad`, `/login`, `/admin`,
+`/cancelar/<token>`) siguen funcionando, para que los enlaces ya enviados por correo no se rompan.

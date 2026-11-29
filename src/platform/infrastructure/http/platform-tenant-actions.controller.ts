@@ -17,11 +17,11 @@ import { DeleteBusinessUseCase } from '../../application/use-cases/delete-busine
 import { ExtendTrialUseCase } from '../../application/use-cases/extend-trial.use-case';
 import { ReactivateBusinessUseCase } from '../../application/use-cases/reactivate-business.use-case';
 import { SuspendBusinessUseCase } from '../../application/use-cases/suspend-business.use-case';
-import { PlatformKeyGuard } from './platform-key.guard';
+import { PlatformAccessGuard } from './platform-access.guard';
 import { PlatformBusinessJson, toBusinessJson } from './platform.presenter';
 
 @Controller('platform/tenants')
-@UseGuards(PlatformKeyGuard)
+@UseGuards(PlatformAccessGuard)
 export class PlatformTenantActionsController {
   constructor(
     private readonly suspend: SuspendBusinessUseCase,
