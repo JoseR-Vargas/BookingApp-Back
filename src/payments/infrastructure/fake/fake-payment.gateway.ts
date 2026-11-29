@@ -4,13 +4,12 @@
 // signed with an HMAC-SHA256 (hex) of the raw body using
 // `PAYMENT_WEBHOOK_SECRET`. A test "pays" by posting a signed event.
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { PaymentGateway } from '../../application/ports/payment-gateway.port';
 import {
   Checkout,
   CheckoutRequest,
-  PaymentGateway,
-} from '../../application/ports/payment-gateway.port';
-import { PaymentEvent } from '../../domain/payment-event';
-import { isPlanId } from '../../domain/plans';
+  GatewayEvent,
+} from '../../domain/gateway.types';
 
 export interface FakePaymentGatewayConfig {
   /** The HMAC secret that signs and verifies the webhooks. */
@@ -36,11 +35,14 @@ export class FakePaymentGateway implements PaymentGateway {
   constructor(private readonly config: FakePaymentGatewayConfig) {}
 
   createCheckout(request: CheckoutRequest): Promise<Checkout> {
-    const externalPaymentId = `fake_pay_${request.tenantSlug}_${request.planId}`;
+    // The fake page needs to know what is bought: the caller's facts go to its URL as they are.
+    const { tenant = 'unknown', plan = 'unknown' } = request.metadata;
+    const externalPaymentId = `fake_pay_${tenant}_${plan}`;
     const url = new URL(this.config.checkoutBaseUrl);
     url.searchParams.set('payment', externalPaymentId);
-    url.searchParams.set('plan', request.planId);
-    url.searchParams.set('tenant', request.tenantSlug);
+    for (const [key, value] of Object.entries(request.metadata)) {
+      url.searchParams.set(key, value);
+    }
     return Promise.resolve({ externalPaymentId, checkoutUrl: url.toString() });
   }
 
@@ -51,7 +53,7 @@ export class FakePaymentGateway implements PaymentGateway {
     return given.length === expected.length && timingSafeEqual(given, expected);
   }
 
-  parseEvent(rawBody: string): PaymentEvent | null {
+  parseEvent(rawBody: string): GatewayEvent | null {
     let data: unknown;
     try {
       data = JSON.parse(rawBody);
@@ -66,10 +68,12 @@ export class FakePaymentGateway implements PaymentGateway {
     const type = text(raw.type);
     const tenantSlug = text(raw.tenantSlug);
     if (!id || !type || !tenantSlug) return null;
-    let planId: PaymentEvent['planId'] = null;
+    // The fake wire format names the business and the plan; they travel as metadata.
+    const metadata: Record<string, string> = { tenant: tenantSlug };
     if (raw.planId !== undefined && raw.planId !== null) {
-      if (!isPlanId(raw.planId)) return null;
-      planId = raw.planId;
+      const planId = text(raw.planId);
+      if (!planId) return null;
+      metadata.plan = planId;
     }
     let currentPeriodEnd: Date | null = null;
     if (raw.currentPeriodEnd !== undefined && raw.currentPeriodEnd !== null) {
@@ -83,8 +87,7 @@ export class FakePaymentGateway implements PaymentGateway {
     return {
       id,
       type,
-      tenantSlug,
-      planId,
+      metadata,
       externalPaymentId: text(raw.externalPaymentId),
       currentPeriodEnd,
     };

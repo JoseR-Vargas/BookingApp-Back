@@ -7,13 +7,19 @@ import {
   TENANT_SCOPE,
   TenantScope,
 } from '../../../shared/application/tenant-context.port';
-import { Result, err } from '../../../shared/domain/result';
+import { Result, err, ok } from '../../../shared/domain/result';
 import { TenantService } from '../../../tenancy/application/tenant.service';
 import {
   InvalidPaymentEvent,
   InvalidWebhookSignature,
 } from '../../domain/billing.errors';
-import { PAYMENT_GATEWAY, PaymentGateway } from '../ports/payment-gateway.port';
+import {
+  PAYMENT_GATEWAY,
+  EventParser,
+  WebhookVerifier,
+} from '../../../payments/application/ports/payment-gateway.port';
+import { WebhookContext } from '../../../payments/domain/gateway.types';
+import { toPaymentEvent } from '../../domain/payment-metadata';
 import {
   ApplyPaymentEventUseCase,
   PaymentEventOutcome,
@@ -23,12 +29,15 @@ export interface WebhookCommand {
   /** The body exactly as received (the signature is over these bytes). */
   rawBody: string;
   signature: string | undefined;
+  /** The headers and the query string: some gateways sign more than the body. */
+  context?: WebhookContext;
 }
 
 @Injectable()
 export class HandlePaymentWebhookUseCase {
   constructor(
-    @Inject(PAYMENT_GATEWAY) private readonly gateway: PaymentGateway,
+    @Inject(PAYMENT_GATEWAY)
+    private readonly gateway: WebhookVerifier & EventParser,
     private readonly tenants: TenantService,
     @Inject(TENANT_SCOPE) private readonly scope: TenantScope,
     private readonly apply: ApplyPaymentEventUseCase,
@@ -37,10 +46,22 @@ export class HandlePaymentWebhookUseCase {
   async execute(
     command: WebhookCommand,
   ): Promise<Result<{ outcome: PaymentEventOutcome }>> {
-    if (!this.gateway.verifySignature(command.rawBody, command.signature)) {
+    if (
+      !this.gateway.verifySignature(
+        command.rawBody,
+        command.signature,
+        command.context,
+      )
+    ) {
       return err(new InvalidWebhookSignature());
     }
-    const event = this.gateway.parseEvent(command.rawBody);
+    const received = await this.gateway.parseEvent(
+      command.rawBody,
+      command.context,
+    );
+    // A valid event nobody needs (another topic, a subscription that is not ours): acknowledged.
+    if (received?.type === 'ignored') return ok({ outcome: 'ignored' });
+    const event = received && toPaymentEvent(received);
     if (!event) {
       return err(
         new InvalidPaymentEvent(

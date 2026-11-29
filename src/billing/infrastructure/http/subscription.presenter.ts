@@ -1,3 +1,4 @@
+import { PlanPrices } from '../../application/ports/plan-prices.port';
 import { PlanStatus } from '../../domain/plan-status';
 import { PLANS, PlanId, PlanLimits } from '../../domain/plans';
 import { SubscriptionStatus } from '../../domain/subscription';
@@ -30,8 +31,20 @@ export interface PublicPlanCatalogEntry {
   id: PlanId;
   name: string;
   limits: PlanLimits;
+  /** What it costs per month; null for the free plan and for a plan with no price configured. */
+  price: { amount: number; currency: string } | null;
 }
 
 /** Every plan, from the smallest to the biggest. */
-export const publicPlanCatalog = (): PublicPlanCatalogEntry[] =>
-  PLANS.map((plan) => ({ id: plan.id, name: plan.name, limits: plan.limits }));
+export const publicPlanCatalog = (
+  prices: PlanPrices,
+): PublicPlanCatalogEntry[] =>
+  PLANS.map((plan) => {
+    const amount = prices.priceOf(plan.id);
+    return {
+      id: plan.id,
+      name: plan.name,
+      limits: plan.limits,
+      price: amount === null ? null : { amount, currency: prices.currency },
+    };
+  });

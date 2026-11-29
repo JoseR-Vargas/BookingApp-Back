@@ -18,10 +18,12 @@ import { GetSubscriptionStatusUseCase } from './application/use-cases/get-subscr
 import { HandlePaymentWebhookUseCase } from './application/use-cases/handle-payment-webhook.use-case';
 import { ResumeSubscriptionUseCase } from './application/use-cases/resume-subscription.use-case';
 import { StartCheckoutUseCase } from './application/use-cases/start-checkout.use-case';
+import { EnvCheckoutReturn } from './infrastructure/config/env-checkout-return';
+import { EnvPlanPrices } from './infrastructure/config/env-plan-prices';
 import {
   FakePaymentGateway,
   signFakeWebhook,
-} from './infrastructure/payment/fake-payment.gateway';
+} from '../payments/infrastructure/fake/fake-payment.gateway';
 import { InMemoryPaymentEventLog } from './infrastructure/persistence/in-memory/in-memory-payment-event.log';
 import { InMemorySubscriptionRepository } from './infrastructure/persistence/in-memory/in-memory-subscription.repository';
 
@@ -102,11 +104,17 @@ export function buildBilling(options: { now?: Date } = {}) {
     events,
     gateway,
     usage,
+    tenants,
     /** Runs `fn` as the business `slug` (a request of its owner). */
     inBusiness: <T>(slug: string, fn: () => T): T =>
       context.run({ id: `id-${slug}`, slug, isDefault: false }, fn),
     status: new GetSubscriptionStatusUseCase(subscriptions, usage, clock),
-    checkout: new StartCheckoutUseCase(gateway, context),
+    checkout: new StartCheckoutUseCase(
+      gateway,
+      context,
+      new EnvPlanPrices({ PLAN_PRICE_PRO: '190', PLAN_PRICE_NEGOCIO: '490' }),
+      new EnvCheckoutReturn({ PUBLIC_APP_URL: 'https://app.example.com' }),
+    ),
     cancel: new CancelSubscriptionUseCase(
       subscriptions,
       subscriptions,

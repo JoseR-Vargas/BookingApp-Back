@@ -18,7 +18,7 @@ import * as request from 'supertest';
 import { AppModule } from '../app.module';
 import { configureApp } from '../main';
 import { TenantService } from '../tenancy/application/tenant.service';
-import { signFakeWebhook } from './infrastructure/payment/fake-payment.gateway';
+import { signFakeWebhook } from '../payments/infrastructure/fake/fake-payment.gateway';
 
 const SECRET = 'billing-int-secret';
 const KEY = { Authorization: 'Bearer billing-int-key' };

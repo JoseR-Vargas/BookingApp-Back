@@ -9,6 +9,10 @@ import {
 } from '../../domain/billing.errors';
 import { Subscription } from '../../domain/subscription';
 import { NOW, buildBilling, signedEvent } from '../../billing.testing';
+import { CheckoutRequest } from '../../../payments/domain/gateway.types';
+import { EnvCheckoutReturn } from '../../infrastructure/config/env-checkout-return';
+import { EnvPlanPrices } from '../../infrastructure/config/env-plan-prices';
+import { StartCheckoutUseCase } from './start-checkout.use-case';
 
 const DAY = 86_400_000;
 const END = new Date(NOW.getTime() + 30 * DAY);
@@ -461,5 +465,74 @@ describe('CheckPlanLimitUseCase (the plan gate)', () => {
         governs: false,
       });
     });
+  });
+});
+
+describe('StartCheckoutUseCase asks the gateway for what the owner pays (spec 29)', () => {
+  const asked: CheckoutRequest[] = [];
+  const recorder = {
+    createCheckout: (request: CheckoutRequest) => {
+      asked.push(request);
+      return Promise.resolve({
+        externalPaymentId: 'pre_1',
+        checkoutUrl: 'https://pay.example/c/1',
+      });
+    },
+  };
+  const prices = new EnvPlanPrices({
+    PLAN_PRICE_PRO: '190',
+    PLAN_PRICE_NEGOCIO: '490',
+  });
+
+  beforeEach(() => {
+    asked.length = 0;
+  });
+
+  it('sends the price of the plan in UYU, the payer, where to come back and whose purchase it is', async () => {
+    const b = buildBilling();
+    const checkout = new StartCheckoutUseCase(
+      recorder,
+      b.context,
+      prices,
+      new EnvCheckoutReturn({ PUBLIC_APP_URL: 'https://www.bookingapp.lat' }),
+    );
+    await b.inBusiness('sur', async () => {
+      const out = ok(
+        await checkout.execute({
+          planId: 'negocio',
+          payerEmail: 'ana@example.com',
+        }),
+      );
+      expect(out).toEqual({
+        externalPaymentId: 'pre_1',
+        checkoutUrl: 'https://pay.example/c/1',
+      });
+    });
+    expect(asked).toEqual([
+      {
+        reference: 'sur:negocio',
+        description: 'Plan Negocio de BookingApp (sur)',
+        amount: 490,
+        currency: 'UYU',
+        payerEmail: 'ana@example.com',
+        backUrl: 'https://www.bookingapp.lat/n/sur/admin/config',
+        metadata: { tenant: 'sur', plan: 'negocio' },
+      },
+    ]);
+  });
+
+  it('asks nothing of the gateway for the free plan or an unknown one', async () => {
+    const b = buildBilling();
+    const checkout = new StartCheckoutUseCase(
+      recorder,
+      b.context,
+      prices,
+      new EnvCheckoutReturn({}),
+    );
+    await b.inBusiness('sur', async () => {
+      await checkout.execute({ planId: 'gratis' });
+      await checkout.execute({ planId: 'enterprise' });
+    });
+    expect(asked).toEqual([]);
   });
 });

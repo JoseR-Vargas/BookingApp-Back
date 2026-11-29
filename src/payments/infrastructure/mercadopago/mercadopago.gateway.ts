@@ -1,0 +1,269 @@
+// ===== MERCADO PAGO ADAPTER =====
+// Recurring subscriptions ("preapproval") of Mercado Pago, behind the payment gateway ports.
+// API reference: https://www.mercadopago.com.uy/developers/es/reference/online-payments/subscriptions/
+//
+// - createCheckout: POST /preapproval with no card -> `pending` + `init_point` where the payer
+//   authorizes the charge.
+// - webhooks: signed (see mercadopago-signature.ts). The body only says WHAT changed (a topic and
+//   an id); the facts (status, who, until when) are read from the API, never trusted from the body.
+// - cancelAtPeriodEnd/resume: pause / authorize the subscription. A `cancelled` subscription of
+//   Mercado Pago cannot be reactivated, a `paused` one can.
+import { HttpPort, HttpResponse } from '../../application/ports/http.port';
+import { PaymentGateway } from '../../application/ports/payment-gateway.port';
+import {
+  Checkout,
+  CheckoutRequest,
+  GatewayEvent,
+  PaymentGatewayError,
+  WebhookContext,
+} from '../../domain/gateway.types';
+import {
+  DEFAULT_SIGNATURE_TOLERANCE_MS,
+  verifyMercadoPagoSignature,
+} from './mercadopago-signature';
+
+export const MERCADOPAGO_API = 'https://api.mercadopago.com';
+
+export interface MercadoPagoConfig {
+  accessToken: string;
+  /** The secret of the application (Webhooks section of "Tus integraciones"). */
+  webhookSecret: string;
+  /** Where Mercado Pago sends the notifications, when it is not set in the application. */
+  notificationUrl?: string;
+  http: HttpPort;
+  now?: () => number;
+  signatureToleranceMs?: number;
+}
+
+const asRecord = (value: unknown): Record<string, unknown> | null =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+
+const text = (value: unknown): string | null =>
+  typeof value === 'string' && value.trim() !== ''
+    ? value
+    : typeof value === 'number'
+      ? String(value)
+      : null;
+
+const ignored = (id: string): GatewayEvent => ({
+  id,
+  type: 'ignored',
+  metadata: {},
+  externalPaymentId: null,
+  currentPeriodEnd: null,
+});
+
+export class MercadoPagoGateway implements PaymentGateway {
+  private readonly now: () => number;
+
+  constructor(private readonly config: MercadoPagoConfig) {
+    this.now = config.now ?? Date.now;
+  }
+
+  async createCheckout(request: CheckoutRequest): Promise<Checkout> {
+    const body: Record<string, unknown> = {
+      reason: request.description,
+      // The caller's facts, so the notifications can say whose subscription it is.
+      external_reference: new URLSearchParams(request.metadata).toString(),
+      auto_recurring: {
+        frequency: 1,
+        frequency_type: 'months',
+        transaction_amount: request.amount,
+        currency_id: request.currency,
+      },
+      status: 'pending',
+    };
+    if (request.payerEmail) body.payer_email = request.payerEmail;
+    if (request.backUrl) body.back_url = request.backUrl;
+    if (this.config.notificationUrl) {
+      body.notification_url = this.config.notificationUrl;
+    }
+    const created = await this.call('POST', '/preapproval', body);
+    const data = asRecord(created.body);
+    const id = data && text(data.id);
+    const checkoutUrl = data && text(data.init_point);
+    if (created.status >= 300 || !id || !checkoutUrl) {
+      throw new PaymentGatewayError(
+        `Mercado Pago did not create the subscription (HTTP ${created.status}).`,
+      );
+    }
+    return { externalPaymentId: id, checkoutUrl };
+  }
+
+  verifySignature(
+    rawBody: string,
+    signature: string | undefined,
+    context?: WebhookContext,
+  ): boolean {
+    return verifyMercadoPagoSignature({
+      secret: this.config.webhookSecret,
+      signatureHeader: signature,
+      requestId: context?.headers['x-request-id'],
+      dataId: context?.query['data.id'] ?? this.dataIdOf(rawBody),
+      nowMs: this.now(),
+      toleranceMs:
+        this.config.signatureToleranceMs ?? DEFAULT_SIGNATURE_TOLERANCE_MS,
+    });
+  }
+
+  async parseEvent(rawBody: string): Promise<GatewayEvent | null> {
+    const notice = this.noticeOf(rawBody);
+    if (!notice) return null;
+    switch (notice.topic) {
+      case 'subscription_preapproval':
+        return this.fromPreapproval(notice.dataId);
+      case 'subscription_authorized_payment':
+        return this.fromAuthorizedPayment(notice.dataId);
+      default:
+        // Valid, signed, and nobody needs it: acknowledge it so Mercado Pago stops retrying.
+        return ignored(`mp:${notice.topic}:${notice.dataId}`);
+    }
+  }
+
+  async cancelAtPeriodEnd(externalPaymentId: string): Promise<void> {
+    await this.setStatus(externalPaymentId, 'paused');
+  }
+
+  async resume(externalPaymentId: string): Promise<void> {
+    await this.setStatus(externalPaymentId, 'authorized');
+  }
+
+  // ----- the subscription changed -----
+  private async fromPreapproval(id: string): Promise<GatewayEvent> {
+    const preapproval = await this.getPreapproval(id);
+    const status = text(preapproval.status);
+    const metadata = this.metadataOf(preapproval);
+    if (!metadata) return ignored(`mp:preapproval:${id}:foreign`);
+    const nextPayment = text(preapproval.next_payment_date);
+    switch (status) {
+      case 'authorized':
+        return {
+          id: `mp:preapproval:${id}:authorized:${nextPayment ?? ''}`,
+          type: 'payment.succeeded',
+          metadata,
+          externalPaymentId: id,
+          currentPeriodEnd: this.dateOf(nextPayment),
+        };
+      case 'cancelled':
+        return {
+          id: `mp:preapproval:${id}:cancelled`,
+          type: 'subscription.canceled',
+          metadata,
+          externalPaymentId: id,
+          currentPeriodEnd: null,
+        };
+      default:
+        // `pending` (not authorized yet) and `paused` (we pause it to stop the next charge, and the
+        // owner keeps what was paid) change nothing.
+        return ignored(`mp:preapproval:${id}:${status ?? 'unknown'}`);
+    }
+  }
+
+  // ----- a charge of the subscription -----
+  private async fromAuthorizedPayment(id: string): Promise<GatewayEvent> {
+    const invoice = await this.get(
+      `/authorized_payments/${encodeURIComponent(id)}`,
+    );
+    const preapprovalId = text(invoice.preapproval_id);
+    const payment = asRecord(invoice.payment);
+    const paymentStatus = payment && text(payment.status);
+    if (!preapprovalId || !paymentStatus) {
+      return ignored(`mp:authpay:${id}:${paymentStatus ?? 'unpaid'}`);
+    }
+    const kind =
+      paymentStatus === 'approved'
+        ? 'payment.succeeded'
+        : paymentStatus === 'rejected'
+          ? 'payment.failed'
+          : null;
+    if (!kind) return ignored(`mp:authpay:${id}:${paymentStatus}`);
+    const preapproval = await this.getPreapproval(preapprovalId);
+    const metadata = this.metadataOf(preapproval);
+    if (!metadata) return ignored(`mp:authpay:${id}:foreign`);
+    return {
+      id: `mp:authpay:${id}:${paymentStatus}`,
+      type: kind,
+      metadata,
+      externalPaymentId: preapprovalId,
+      currentPeriodEnd: this.dateOf(text(preapproval.next_payment_date)),
+    };
+  }
+
+  // ----- helpers -----
+  private async setStatus(id: string, status: string): Promise<void> {
+    const answer = await this.call(
+      'PUT',
+      `/preapproval/${encodeURIComponent(id)}`,
+      { status },
+    );
+    if (answer.status >= 300) {
+      throw new PaymentGatewayError(
+        `Mercado Pago did not change the subscription (HTTP ${answer.status}).`,
+      );
+    }
+  }
+
+  private getPreapproval(id: string): Promise<Record<string, unknown>> {
+    return this.get(`/preapproval/${encodeURIComponent(id)}`);
+  }
+
+  private async get(path: string): Promise<Record<string, unknown>> {
+    const answer = await this.call('GET', path);
+    const data = asRecord(answer.body);
+    if (answer.status >= 300 || !data) {
+      throw new PaymentGatewayError(
+        `Mercado Pago did not answer ${path.split('/')[1]} (HTTP ${answer.status}).`,
+      );
+    }
+    return data;
+  }
+
+  private call(
+    method: 'GET' | 'POST' | 'PUT',
+    path: string,
+    body?: unknown,
+  ): Promise<HttpResponse> {
+    return this.config.http.request({
+      method,
+      url: `${MERCADOPAGO_API}${path}`,
+      headers: { Authorization: `Bearer ${this.config.accessToken}` },
+      body,
+    });
+  }
+
+  private noticeOf(rawBody: string): { topic: string; dataId: string } | null {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(rawBody);
+    } catch {
+      return null;
+    }
+    const root = asRecord(parsed);
+    const data = root && asRecord(root.data);
+    const topic = root && (text(root.type) ?? text(root.topic));
+    const dataId = data && text(data.id);
+    return topic && dataId ? { topic, dataId } : null;
+  }
+
+  private dataIdOf(rawBody: string): string | undefined {
+    return this.noticeOf(rawBody)?.dataId;
+  }
+
+  /** What the caller put in the checkout, or null when this subscription is not ours. */
+  private metadataOf(
+    preapproval: Record<string, unknown>,
+  ): Record<string, string> | null {
+    const reference = text(preapproval.external_reference);
+    if (!reference) return null;
+    const metadata = Object.fromEntries(new URLSearchParams(reference));
+    return Object.keys(metadata).length > 0 ? metadata : null;
+  }
+
+  private dateOf(value: string | null): Date | null {
+    if (!value) return null;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+}

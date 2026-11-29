@@ -1,0 +1,409 @@
+import {
+  HttpPort,
+  HttpRequest,
+  HttpResponse,
+} from '../../application/ports/http.port';
+import {
+  CONTRACT_REQUEST,
+  describePaymentGatewayContract,
+} from '../../application/ports/payment-gateway.contract';
+import { PaymentGatewayError } from '../../domain/gateway.types';
+import { MercadoPagoGateway } from './mercadopago.gateway';
+import { signMercadoPagoWebhook } from './mercadopago-signature';
+
+const SECRET = 'mp-webhook-secret';
+const TOKEN = 'APP_USR-super-secret-token';
+const NOW = Date.parse('2026-11-28T12:00:00.000Z');
+
+/** Mercado Pago, pretended: answers by `METHOD /path`, and remembers what it was asked. */
+class FakeMercadoPago implements HttpPort {
+  requests: HttpRequest[] = [];
+  answers = new Map<string, HttpResponse>();
+
+  on(key: string, status: number, body: unknown): this {
+    this.answers.set(key, { status, body });
+    return this;
+  }
+
+  request(request: HttpRequest): Promise<HttpResponse> {
+    this.requests.push(request);
+    const path = request.url.replace('https://api.mercadopago.com', '');
+    const answer = this.answers.get(`${request.method} ${path}`);
+    return Promise.resolve(answer ?? { status: 404, body: { message: 'x' } });
+  }
+}
+
+const build = (mp = new FakeMercadoPago()) => ({
+  mp,
+  gateway: new MercadoPagoGateway({
+    accessToken: TOKEN,
+    webhookSecret: SECRET,
+    http: mp,
+    now: () => NOW,
+  }),
+});
+
+const REFERENCE = 'tenant=sur&plan=pro';
+const notice = (topic: string, id: string) =>
+  JSON.stringify({ id: 1, type: topic, action: 'x', data: { id } });
+const webhookFor = (topic: string, id: string, ts = String(NOW)) => {
+  const rawBody = notice(topic, id);
+  const requestId = 'req-1';
+  return {
+    rawBody,
+    signature: signMercadoPagoWebhook({
+      secret: SECRET,
+      requestId,
+      dataId: id,
+      ts,
+    }),
+    context: {
+      headers: { 'x-request-id': requestId },
+      query: { 'data.id': id },
+    },
+  };
+};
+
+describePaymentGatewayContract('MercadoPagoGateway', () => {
+  const mp = new FakeMercadoPago()
+    .on('POST /preapproval', 201, {
+      id: 'pre_1',
+      init_point:
+        'https://www.mercadopago.com.uy/subscriptions/checkout?preapproval_id=pre_1',
+    })
+    .on('GET /preapproval/pre_1', 200, {
+      id: 'pre_1',
+      status: 'authorized',
+      external_reference: REFERENCE,
+      next_payment_date: '2026-12-28T12:00:00.000Z',
+    })
+    .on('PUT /preapproval/pay_1', 200, {});
+  return {
+    gateway: build(mp).gateway,
+    successWebhook: () => webhookFor('subscription_preapproval', 'pre_1'),
+  };
+});
+
+describe('MercadoPagoGateway', () => {
+  describe('createCheckout', () => {
+    it('asks for a monthly subscription with the amount, the currency and the facts of the caller, and answers the link', async () => {
+      const { mp, gateway } = build();
+      mp.on('POST /preapproval', 201, {
+        id: 'pre_9',
+        init_point:
+          'https://www.mercadopago.com.uy/subscriptions/checkout?preapproval_id=pre_9',
+      });
+
+      const checkout = await gateway.createCheckout(CONTRACT_REQUEST);
+
+      expect(checkout).toEqual({
+        externalPaymentId: 'pre_9',
+        checkoutUrl:
+          'https://www.mercadopago.com.uy/subscriptions/checkout?preapproval_id=pre_9',
+      });
+      const [sent] = mp.requests;
+      expect(sent.method).toBe('POST');
+      expect(sent.url).toBe('https://api.mercadopago.com/preapproval');
+      expect(sent.headers.Authorization).toBe(`Bearer ${TOKEN}`);
+      expect(sent.body).toEqual({
+        reason: 'Plan Pro de BookingApp (sur)',
+        external_reference: REFERENCE,
+        payer_email: 'ana@example.com',
+        back_url: 'https://app.example.com/n/sur/admin/config',
+        auto_recurring: {
+          frequency: 1,
+          frequency_type: 'months',
+          transaction_amount: 190,
+          currency_id: 'UYU',
+        },
+        status: 'pending',
+      });
+    });
+
+    it('fails with a message that names the HTTP status and never the token', async () => {
+      const { mp, gateway } = build();
+      mp.on('POST /preapproval', 400, { message: 'invalid payer_email' });
+      const failure = await gateway
+        .createCheckout(CONTRACT_REQUEST)
+        .catch((e: unknown) => e);
+      expect(failure).toBeInstanceOf(PaymentGatewayError);
+      expect((failure as Error).message).toContain('HTTP 400');
+      expect((failure as Error).message).not.toContain(TOKEN);
+    });
+
+    it('fails when Mercado Pago answers no link', async () => {
+      const { mp, gateway } = build();
+      mp.on('POST /preapproval', 201, { id: 'pre_9' });
+      await expect(
+        gateway.createCheckout(CONTRACT_REQUEST),
+      ).rejects.toBeInstanceOf(PaymentGatewayError);
+    });
+  });
+
+  describe('verifySignature', () => {
+    it('accepts a notification signed with the secret, now', () => {
+      const { gateway } = build();
+      const sent = webhookFor('subscription_preapproval', 'pre_1');
+      expect(
+        gateway.verifySignature(sent.rawBody, sent.signature, sent.context),
+      ).toBe(true);
+    });
+
+    it('reads the data id from the body when the query string has none, in lowercase', () => {
+      const { gateway } = build();
+      const rawBody = notice('subscription_preapproval', 'ABC123');
+      const signature = signMercadoPagoWebhook({
+        secret: SECRET,
+        requestId: 'r',
+        dataId: 'abc123',
+        ts: String(NOW),
+      });
+      expect(
+        gateway.verifySignature(rawBody, signature, {
+          headers: { 'x-request-id': 'r' },
+          query: {},
+        }),
+      ).toBe(true);
+    });
+
+    it('accepts a ts in seconds (as in the docs example) and refuses one that is too old', () => {
+      const { gateway } = build();
+      const seconds = webhookFor(
+        'subscription_preapproval',
+        'pre_1',
+        String(Math.floor(NOW / 1000)),
+      );
+      expect(
+        gateway.verifySignature(
+          seconds.rawBody,
+          seconds.signature,
+          seconds.context,
+        ),
+      ).toBe(true);
+      const old = webhookFor(
+        'subscription_preapproval',
+        'pre_1',
+        String(NOW - 60 * 60 * 1000),
+      );
+      expect(
+        gateway.verifySignature(old.rawBody, old.signature, old.context),
+      ).toBe(false);
+    });
+
+    it('refuses a notification signed with another secret, for another id, or with another request id', () => {
+      const { gateway } = build();
+      const sent = webhookFor('subscription_preapproval', 'pre_1');
+      const other = signMercadoPagoWebhook({
+        secret: 'not-the-secret',
+        requestId: 'req-1',
+        dataId: 'pre_1',
+        ts: String(NOW),
+      });
+      expect(gateway.verifySignature(sent.rawBody, other, sent.context)).toBe(
+        false,
+      );
+      expect(
+        gateway.verifySignature(sent.rawBody, sent.signature, {
+          headers: { 'x-request-id': 'req-1' },
+          query: { 'data.id': 'pre_2' },
+        }),
+      ).toBe(false);
+      expect(
+        gateway.verifySignature(sent.rawBody, sent.signature, {
+          headers: { 'x-request-id': 'req-2' },
+          query: { 'data.id': 'pre_1' },
+        }),
+      ).toBe(false);
+    });
+
+    it.each([
+      ['no header', undefined],
+      ['a header without v1', `ts=${NOW}`],
+      ['a v1 that is not hex', `ts=${NOW},v1=zzzz`],
+      ['a ts that is not a number', 'ts=now,v1=abcd'],
+    ])('refuses %s', (_name, header) => {
+      const { gateway } = build();
+      expect(
+        gateway.verifySignature(notice('x', '1'), header, {
+          headers: {},
+          query: {},
+        }),
+      ).toBe(false);
+    });
+  });
+
+  describe('parseEvent', () => {
+    it('an authorized subscription is a payment: it activates the plan until the next charge', async () => {
+      const { mp, gateway } = build();
+      mp.on('GET /preapproval/pre_1', 200, {
+        id: 'pre_1',
+        status: 'authorized',
+        external_reference: REFERENCE,
+        next_payment_date: '2026-12-28T12:00:00.000Z',
+      });
+      const event = await gateway.parseEvent(
+        notice('subscription_preapproval', 'pre_1'),
+      );
+      expect(event).toEqual({
+        id: 'mp:preapproval:pre_1:authorized:2026-12-28T12:00:00.000Z',
+        type: 'payment.succeeded',
+        metadata: { tenant: 'sur', plan: 'pro' },
+        externalPaymentId: 'pre_1',
+        currentPeriodEnd: new Date('2026-12-28T12:00:00.000Z'),
+      });
+    });
+
+    it('a cancelled subscription ends the plan', async () => {
+      const { mp, gateway } = build();
+      mp.on('GET /preapproval/pre_1', 200, {
+        id: 'pre_1',
+        status: 'cancelled',
+        external_reference: REFERENCE,
+      });
+      const event = await gateway.parseEvent(
+        notice('subscription_preapproval', 'pre_1'),
+      );
+      expect(event).toMatchObject({
+        type: 'subscription.canceled',
+        metadata: { tenant: 'sur', plan: 'pro' },
+        externalPaymentId: 'pre_1',
+      });
+    });
+
+    it.each(['pending', 'paused'])(
+      'a %s subscription changes nothing',
+      async (status) => {
+        const { mp, gateway } = build();
+        mp.on('GET /preapproval/pre_1', 200, {
+          id: 'pre_1',
+          status,
+          external_reference: REFERENCE,
+        });
+        const event = await gateway.parseEvent(
+          notice('subscription_preapproval', 'pre_1'),
+        );
+        expect(event?.type).toBe('ignored');
+      },
+    );
+
+    it('a subscription that carries no facts of ours is ignored, not an error', async () => {
+      const { mp, gateway } = build();
+      mp.on('GET /preapproval/pre_1', 200, {
+        id: 'pre_1',
+        status: 'authorized',
+      });
+      const event = await gateway.parseEvent(
+        notice('subscription_preapproval', 'pre_1'),
+      );
+      expect(event?.type).toBe('ignored');
+    });
+
+    it('an approved charge is a payment, a rejected one is a failure, a pending one is ignored', async () => {
+      const { mp, gateway } = build();
+      mp.on('GET /preapproval/pre_1', 200, {
+        id: 'pre_1',
+        status: 'authorized',
+        external_reference: REFERENCE,
+        next_payment_date: '2027-01-28T12:00:00.000Z',
+      });
+      mp.on('GET /authorized_payments/7', 200, {
+        id: 7,
+        preapproval_id: 'pre_1',
+        payment: { id: 1, status: 'approved' },
+      });
+      mp.on('GET /authorized_payments/8', 200, {
+        id: 8,
+        preapproval_id: 'pre_1',
+        payment: { id: 2, status: 'rejected' },
+      });
+      mp.on('GET /authorized_payments/9', 200, {
+        id: 9,
+        preapproval_id: 'pre_1',
+        payment: { id: 3, status: 'in_process' },
+      });
+
+      expect(
+        await gateway.parseEvent(
+          notice('subscription_authorized_payment', '7'),
+        ),
+      ).toMatchObject({
+        id: 'mp:authpay:7:approved',
+        type: 'payment.succeeded',
+        metadata: { tenant: 'sur', plan: 'pro' },
+        externalPaymentId: 'pre_1',
+        currentPeriodEnd: new Date('2027-01-28T12:00:00.000Z'),
+      });
+      expect(
+        await gateway.parseEvent(
+          notice('subscription_authorized_payment', '8'),
+        ),
+      ).toMatchObject({
+        id: 'mp:authpay:8:rejected',
+        type: 'payment.failed',
+      });
+      expect(
+        (
+          await gateway.parseEvent(
+            notice('subscription_authorized_payment', '9'),
+          )
+        )?.type,
+      ).toBe('ignored');
+    });
+
+    it('acknowledges a topic nobody needs, with no call to Mercado Pago', async () => {
+      const { mp, gateway } = build();
+      const event = await gateway.parseEvent(notice('payment', '123'));
+      expect(event?.type).toBe('ignored');
+      expect(mp.requests).toHaveLength(0);
+    });
+
+    it('does not trust the body: the facts come from the API', async () => {
+      const { mp, gateway } = build();
+      mp.on('GET /preapproval/pre_1', 200, {
+        id: 'pre_1',
+        status: 'pending',
+        external_reference: REFERENCE,
+      });
+      const lying = JSON.stringify({
+        type: 'subscription_preapproval',
+        data: { id: 'pre_1' },
+        status: 'authorized',
+      });
+      expect((await gateway.parseEvent(lying))?.type).toBe('ignored');
+    });
+
+    it('fails (so Mercado Pago retries) when the API does not answer', async () => {
+      const { gateway } = build();
+      await expect(
+        gateway.parseEvent(notice('subscription_preapproval', 'missing')),
+      ).rejects.toBeInstanceOf(PaymentGatewayError);
+    });
+  });
+
+  describe('cancelAtPeriodEnd and resume', () => {
+    it('pause and authorize the subscription', async () => {
+      const { mp, gateway } = build();
+      mp.on('PUT /preapproval/pre_1', 200, {});
+      await gateway.cancelAtPeriodEnd('pre_1');
+      await gateway.resume('pre_1');
+      expect(
+        mp.requests.map((r) => [
+          r.method,
+          r.url.replace('https://api.mercadopago.com', ''),
+          r.body,
+        ]),
+      ).toEqual([
+        ['PUT', '/preapproval/pre_1', { status: 'paused' }],
+        ['PUT', '/preapproval/pre_1', { status: 'authorized' }],
+      ]);
+    });
+
+    it('fail when Mercado Pago refuses', async () => {
+      const { mp, gateway } = build();
+      mp.on('PUT /preapproval/pre_1', 400, {});
+      await expect(gateway.cancelAtPeriodEnd('pre_1')).rejects.toBeInstanceOf(
+        PaymentGatewayError,
+      );
+    });
+  });
+});
