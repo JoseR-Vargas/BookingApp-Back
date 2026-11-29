@@ -108,9 +108,16 @@ export class MercadoPagoGateway implements PaymentGateway {
     });
   }
 
-  async parseEvent(rawBody: string): Promise<GatewayEvent | null> {
-    const notice = this.noticeOf(rawBody);
-    if (!notice) return null;
+  async parseEvent(
+    rawBody: string,
+    context?: WebhookContext,
+  ): Promise<GatewayEvent | null> {
+    const body = this.noticeOf(rawBody);
+    if (!body) return null;
+    // The id that was SIGNED is the one of the query string: that is the one we look up, so a
+    // captured signature cannot be paired with another id in the body.
+    const signedId = context?.query['data.id'];
+    const notice = signedId ? { ...body, dataId: signedId } : body;
     switch (notice.topic) {
       case 'subscription_preapproval':
         return this.fromPreapproval(notice.dataId);

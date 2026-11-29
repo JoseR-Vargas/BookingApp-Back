@@ -357,6 +357,26 @@ describe('MercadoPagoGateway', () => {
       expect(mp.requests).toHaveLength(0);
     });
 
+    it('looks up the id that was signed (the query string), not the one the body claims', async () => {
+      const { mp, gateway } = build();
+      mp.on('GET /preapproval/signed', 200, {
+        id: 'signed',
+        status: 'cancelled',
+        external_reference: REFERENCE,
+      });
+      const event = await gateway.parseEvent(
+        notice('subscription_preapproval', 'other'),
+        {
+          headers: {},
+          query: { 'data.id': 'signed' },
+        },
+      );
+      expect(event?.externalPaymentId).toBe('signed');
+      expect(mp.requests.map((r) => r.url)).toEqual([
+        'https://api.mercadopago.com/preapproval/signed',
+      ]);
+    });
+
     it('does not trust the body: the facts come from the API', async () => {
       const { mp, gateway } = build();
       mp.on('GET /preapproval/pre_1', 200, {
