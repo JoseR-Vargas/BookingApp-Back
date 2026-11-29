@@ -24,6 +24,7 @@
     "tenant:create": "ts-node --project tsconfig.json src/scripts/tenant-cli.ts create",
     "tenant:migrate": "ts-node --project tsconfig.json src/scripts/tenant-cli.ts migrate",
     "admin:create": "ts-node --project tsconfig.json src/scripts/admin-cli.ts create",
+    "owner:create": "ts-node --project tsconfig.json src/scripts/owner-cli.ts create",
     "db:backup": "ts-node --project tsconfig.json src/scripts/db-backup.ts backup",
     "db:restore": "ts-node --project tsconfig.json src/scripts/db-backup.ts restore"
   },

@@ -153,6 +153,11 @@ export class TenancyModule implements NestModule {
         { path: 'api/platform', method: RequestMethod.ALL },
         { path: 'platform/(.*)', method: RequestMethod.ALL },
         { path: 'platform', method: RequestMethod.ALL },
+        // The account of the owner of the system (spec 27).
+        { path: 'api/owner/(.*)', method: RequestMethod.ALL },
+        { path: 'api/owner', method: RequestMethod.ALL },
+        { path: 'owner/(.*)', method: RequestMethod.ALL },
+        { path: 'owner', method: RequestMethod.ALL },
       )
       .forRoutes('*');
   }

@@ -4,11 +4,11 @@
 import { Controller, Get, UseGuards } from '@nestjs/common';
 import { respond } from '../../../shared/infrastructure/http/respond';
 import { GetPlatformMetricsUseCase } from '../../application/use-cases/get-platform-metrics.use-case';
-import { PlatformKeyGuard } from './platform-key.guard';
+import { PlatformAccessGuard } from './platform-access.guard';
 import { PlatformMetricsJson, toMetricsJson } from './platform.presenter';
 
 @Controller('platform/metrics')
-@UseGuards(PlatformKeyGuard)
+@UseGuards(PlatformAccessGuard)
 export class PlatformMetricsController {
   constructor(private readonly metrics: GetPlatformMetricsUseCase) {}
 

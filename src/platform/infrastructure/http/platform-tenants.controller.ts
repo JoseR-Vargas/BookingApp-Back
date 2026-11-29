@@ -6,7 +6,7 @@ import { Controller, Get, Param, UseGuards } from '@nestjs/common';
 import { respond } from '../../../shared/infrastructure/http/respond';
 import { GetBusinessDetailUseCase } from '../../application/use-cases/get-business-detail.use-case';
 import { ListBusinessesUseCase } from '../../application/use-cases/list-businesses.use-case';
-import { PlatformKeyGuard } from './platform-key.guard';
+import { PlatformAccessGuard } from './platform-access.guard';
 import {
   PlatformBusinessJson,
   toBusinessJson,
@@ -14,7 +14,7 @@ import {
 } from './platform.presenter';
 
 @Controller('platform/tenants')
-@UseGuards(PlatformKeyGuard)
+@UseGuards(PlatformAccessGuard)
 export class PlatformTenantsController {
   constructor(
     private readonly list: ListBusinessesUseCase,

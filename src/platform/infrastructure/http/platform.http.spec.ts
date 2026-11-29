@@ -17,7 +17,8 @@ import { ListBusinessesUseCase } from '../../application/use-cases/list-business
 import { ReactivateBusinessUseCase } from '../../application/use-cases/reactivate-business.use-case';
 import { SuspendBusinessUseCase } from '../../application/use-cases/suspend-business.use-case';
 import { EnvPlatformCredentials } from '../credentials/env-platform-credentials';
-import { PlatformKeyGuard } from './platform-key.guard';
+import { PlatformAccessGuard } from './platform-access.guard';
+import { OWNER_SESSION_VERIFIER } from '../../application/ports/owner-session-verifier.port';
 import { PlatformMetricsController } from './platform-metrics.controller';
 import { PlatformTenantActionsController } from './platform-tenant-actions.controller';
 import { PlatformTenantsController } from './platform-tenants.controller';
@@ -76,7 +77,14 @@ describe('the platform API (spec 25)', () => {
       ],
       providers: [
         { provide: PLATFORM_CREDENTIALS, useClass: EnvPlatformCredentials },
-        PlatformKeyGuard,
+        PlatformAccessGuard,
+        {
+          provide: OWNER_SESSION_VERIFIER,
+          useValue: {
+            isOwnerSession: (token: string | undefined) =>
+              Promise.resolve(token === 'owner-token'),
+          },
+        },
         { provide: PlatformBusinessReader, useValue: reader },
         {
           provide: ListBusinessesUseCase,
@@ -181,6 +189,26 @@ describe('the platform API (spec 25)', () => {
         .set('Authorization', 'Bearer admin-key-of-a-business');
 
       expect(res.status).toBe(401);
+    });
+
+    it('opens the routes with the session cookie of the owner account (spec 27)', async () => {
+      const res = await http()
+        .get('/api/platform/tenants')
+        .set('Cookie', 'owner_session=owner-token');
+
+      expect(res.status).toBe(200);
+    });
+
+    it('does not open them with a dead owner session, or with the cookie of a business', async () => {
+      const dead = await http()
+        .get('/api/platform/tenants')
+        .set('Cookie', 'owner_session=other-token');
+      const business = await http()
+        .get('/api/platform/tenants')
+        .set('Cookie', 'admin_session=owner-token');
+
+      expect(dead.status).toBe(401);
+      expect(business.status).toBe(401);
     });
 
     it('does not open the routes of a business with the platform key', async () => {

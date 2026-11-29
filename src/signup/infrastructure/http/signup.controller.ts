@@ -7,10 +7,11 @@ import {
   HttpStatus,
   Inject,
   Ip,
+  Req,
   Post,
   Res,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import {
   PublicAdminUser,
   toPublicAdminUser,
@@ -18,6 +19,7 @@ import {
 import {
   SESSION_COOKIE,
   sessionCookieOptions,
+  isSecureRequest,
 } from '../../../auth/infrastructure/http/session-cookie';
 import { respond } from '../../../shared/infrastructure/http/respond';
 import {
@@ -50,6 +52,7 @@ export class SignupController {
   async create(
     @Body() body: unknown,
     @Ip() ip: string,
+    @Req() request: Request,
     @Headers('user-agent') userAgent: string | undefined,
     @Res({ passthrough: true }) response: Response,
   ): Promise<{
@@ -72,7 +75,7 @@ export class SignupController {
     response.cookie(
       SESSION_COOKIE,
       outcome.token,
-      sessionCookieOptions(outcome.expiresAt),
+      sessionCookieOptions(outcome.expiresAt, isSecureRequest(request)),
     );
     return {
       ok: true,

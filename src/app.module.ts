@@ -17,6 +17,7 @@ import { AvailabilityCacheModule } from './availability/infrastructure/cache/ava
 import { PublicRateLimitModule } from './shared/infrastructure/rate-limit/public-rate-limit.module';
 import { RemindersModule } from './reminders/reminders.module';
 import { PlatformModule } from './platform/platform.module';
+import { OwnerModule } from './owner/owner.module';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { PlatformModule } from './platform/platform.module';
     AvailabilityCacheModule,
     RemindersModule,
     PlatformModule,
+    OwnerModule,
   ],
   controllers: [AppController],
   providers: [AppService],

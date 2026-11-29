@@ -31,7 +31,10 @@ import {
   InMemoryPlatformMetricsCache,
 } from './infrastructure/cache/in-memory-platform-metrics.cache';
 import { EnvPlatformCredentials } from './infrastructure/credentials/env-platform-credentials';
-import { PlatformKeyGuard } from './infrastructure/http/platform-key.guard';
+import { PlatformAccessGuard } from './infrastructure/http/platform-access.guard';
+import { OwnerModuleSessionVerifier } from './infrastructure/owner/owner-session.verifier';
+import { OWNER_SESSION_VERIFIER } from './application/ports/owner-session-verifier.port';
+import { OwnerModule } from '../owner/owner.module';
 import { PlatformMetricsController } from './infrastructure/http/platform-metrics.controller';
 import { PlatformTenantActionsController } from './infrastructure/http/platform-tenant-actions.controller';
 import { PlatformTenantsController } from './infrastructure/http/platform-tenants.controller';
@@ -55,6 +58,8 @@ export function platformMetricsCacheTtlMs(
     TenancyModule,
     // The subscriptions of every business.
     BillingModule,
+    // The session of the owner account opens the panel (spec 27).
+    OwnerModule,
   ],
   controllers: [
     PlatformTenantsController,
@@ -63,7 +68,8 @@ export function platformMetricsCacheTtlMs(
   ],
   providers: [
     { provide: PLATFORM_CREDENTIALS, useClass: EnvPlatformCredentials },
-    PlatformKeyGuard,
+    PlatformAccessGuard,
+    { provide: OWNER_SESSION_VERIFIER, useClass: OwnerModuleSessionVerifier },
     { provide: PLATFORM_USAGE_READER, useClass: MongoPlatformUsageReader },
     {
       provide: PLATFORM_METRICS_CACHE,
