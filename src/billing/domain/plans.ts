@@ -43,7 +43,7 @@ export const PLANS: readonly Plan[] = [
     id: 'pro',
     name: 'Pro',
     limits: {
-      professionals: 3,
+      professionals: 12,
       locations: 2,
       bookingsPerMonth: 500,
       publicPage: true,
@@ -54,7 +54,7 @@ export const PLANS: readonly Plan[] = [
     id: 'negocio',
     name: 'Negocio',
     limits: {
-      professionals: 10,
+      professionals: 20,
       locations: 5,
       bookingsPerMonth: 2000,
       publicPage: true,

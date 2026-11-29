@@ -98,7 +98,7 @@ describe('billing HTTP (in-memory adapters)', () => {
             id: 'pro',
             name: 'Pro',
             limits: {
-              professionals: 3,
+              professionals: 12,
               locations: 2,
               bookingsPerMonth: 500,
               publicPage: true,
@@ -110,7 +110,7 @@ describe('billing HTTP (in-memory adapters)', () => {
             id: 'negocio',
             name: 'Negocio',
             limits: {
-              professionals: 10,
+              professionals: 20,
               locations: 5,
               bookingsPerMonth: 2000,
               publicPage: true,
@@ -170,7 +170,7 @@ describe('billing HTTP (in-memory adapters)', () => {
         currentPeriodEnd: '2026-12-25T10:00:00.000Z',
         cancelAtPeriodEnd: false,
         limits: {
-          professionals: 3,
+          professionals: 12,
           locations: 2,
           bookingsPerMonth: 500,
           publicPage: true,

@@ -64,7 +64,7 @@ describe('GetSubscriptionStatusUseCase', () => {
         currentPeriodEnd: END,
         cancelAtPeriodEnd: true,
         limits: {
-          professionals: 3,
+          professionals: 12,
           locations: 2,
           bookingsPerMonth: 500,
           publicPage: true,
@@ -367,7 +367,7 @@ describe('CheckPlanLimitUseCase (the plan gate)', () => {
 
   it('allows while under the limit and says the plan governs', async () => {
     const b = buildBilling();
-    b.usage.professionals = 2;
+    b.usage.professionals = 11;
     await b.inBusiness('sur', async () => {
       await b.subscriptions.save(sub());
       expect(ok(await b.gate.execute('professional'))).toEqual({
@@ -380,8 +380,8 @@ describe('CheckPlanLimitUseCase (the plan gate)', () => {
     [
       'professional',
       'professionals',
-      3,
-      'Alcanzaste el límite de profesionales del plan Pro (3 profesionales). Contrata el plan Negocio (hasta 10 profesionales) para ampliarlo.',
+      12,
+      'Alcanzaste el límite de profesionales del plan Pro (12 profesionales). Contrata el plan Negocio (hasta 20 profesionales) para ampliarlo.',
     ],
     [
       'location',

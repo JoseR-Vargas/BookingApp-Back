@@ -15,7 +15,7 @@ describe('checkLimit', () => {
     expect(result.error).toBeInstanceOf(PlanLimitReached);
     expect(result.error.kind).toBe('forbidden');
     expect(result.error.message).toBe(
-      'Alcanzaste el límite de profesionales del plan Gratis (1 profesional). Contrata el plan Pro (hasta 3 profesionales) para ampliarlo.',
+      'Alcanzaste el límite de profesionales del plan Gratis (1 profesional). Contrata el plan Pro (hasta 12 profesionales) para ampliarlo.',
     );
   });
 
@@ -38,9 +38,9 @@ describe('checkLimit', () => {
   });
 
   it('on the biggest plan it points to support, not to a plan', () => {
-    const result = checkLimit('negocio', 'professionals', 10);
+    const result = checkLimit('negocio', 'professionals', 20);
     expect(!result.ok && result.error.message).toBe(
-      'Alcanzaste el límite de profesionales del plan Negocio (10 profesionales). Contacta con soporte para ampliarlo.',
+      'Alcanzaste el límite de profesionales del plan Negocio (20 profesionales). Contacta con soporte para ampliarlo.',
     );
   });
 });

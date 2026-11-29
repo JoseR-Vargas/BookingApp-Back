@@ -11,7 +11,7 @@ without a migration and the owner of the system sets them.
 
 |                      | `gratis` | `pro` | `negocio` |
 | -------------------- | -------- | ----- | --------- |
-| Professionals        | 1        | 3     | 10        |
+| Professionals        | 1        | 12    | 20        |
 | Locations            | 1        | 2     | 5         |
 | Bookings per month   | 50       | 500   | 2000      |
 | Public page          | no       | yes   | yes       |
@@ -57,7 +57,7 @@ billing and asked by the use cases that create things:
   cancelled ones included; and a `canceled` subscription refuses new bookings.
 
 Over a limit the answer is `403` with a Spanish message naming the limit and the plan that
-solves it, e.g. `Alcanzaste el límite de profesionales del plan Gratis (1 profesional). Contrata el plan Pro (hasta 3 profesionales) para ampliarlo.`
+solves it, e.g. `Alcanzaste el límite de profesionales del plan Gratis (1 profesional). Contrata el plan Pro (hasta 12 profesionales) para ampliarlo.`
 (on the biggest plan: `... Contacta con soporte para ampliarlo.`). A canceled subscription answers
 `La suscripción de este negocio terminó: no se aceptan reservas nuevas hasta que contrates un plan.`
 
@@ -74,7 +74,7 @@ Owner only (`@Roles('owner')`; the legacy admin key counts as owner):
   {
     "plans": [
       { "id": "gratis", "name": "Gratis", "limits": { "professionals": 1, "locations": 1, "bookingsPerMonth": 50, "publicPage": false, "reminders": false } },
-      { "id": "pro", "name": "Pro", "limits": { "professionals": 3, "locations": 2, "bookingsPerMonth": 500, "publicPage": true, "reminders": true } },
+      { "id": "pro", "name": "Pro", "limits": { "professionals": 12, "locations": 2, "bookingsPerMonth": 500, "publicPage": true, "reminders": true } },
       { "id": "negocio", "name": "Negocio", "limits": { "professionals": 10, "locations": 5, "bookingsPerMonth": 2000, "publicPage": true, "reminders": true } }
     ],
     "subscription": null

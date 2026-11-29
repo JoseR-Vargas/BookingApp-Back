@@ -54,8 +54,8 @@ reciente (10 minutos de tolerancia).
 | `PAYMENT_GATEWAY` | `mercadopago` |
 | `MERCADOPAGO_ACCESS_TOKEN` | el Access Token (de prueba mientras pruebes; después el de producción) |
 | `MERCADOPAGO_WEBHOOK_SECRET` | la clave secreta del paso 3 |
-| `PLAN_PRICE_PRO` | precio mensual del plan Pro en pesos uruguayos, por ejemplo `390` |
-| `PLAN_PRICE_NEGOCIO` | precio mensual del plan Negocio, por ejemplo `990` |
+| `PLAN_PRICE_PRO` | precio mensual del plan Pro en pesos uruguayos, `410` |
+| `PLAN_PRICE_NEGOCIO` | precio mensual del plan Negocio, `610` |
 | `PAYMENT_CURRENCY` | opcional; por defecto `UYU` |
 | `PAYMENT_BACK_URL` | opcional; por defecto `PUBLIC_APP_URL`. A dónde vuelve el cliente al pagar |
 | `MERCADOPAGO_NOTIFICATION_URL` | opcional; solo si no configuraste la URL en la aplicación |
