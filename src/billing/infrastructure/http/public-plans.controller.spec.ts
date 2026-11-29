@@ -34,6 +34,9 @@ describe('GET /api/plans (public)', () => {
     expect(res.status).toBe(200);
     const plans = (res.body as { plans: { id: string; price: unknown }[] })
       .plans;
+    expect(res.headers['cache-control']).toBe(
+      'public, max-age=60, s-maxage=300',
+    );
     expect(plans.map((plan) => plan.id)).toEqual(['gratis', 'pro', 'negocio']);
     expect(plans.map((plan) => plan.price)).toEqual([
       null,

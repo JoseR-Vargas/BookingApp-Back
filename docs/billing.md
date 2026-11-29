@@ -163,3 +163,11 @@ charge, and keep the secret out of the repository.
 status, checkout, cancel, resume, plan gate, apply event, webhook), `infrastructure/` (Mongo and in-memory
 adapters, `FakePaymentGateway`, the controllers, the factory), `billing.module.ts` (the only place where ports are bound).
 Contract suites: `SubscriptionReader + SubscriptionWriter` and `PaymentEventLog`, run against the in-memory and the MongoDB adapters.
+
+## Time without a payment (spec 31)
+
+`effectiveStatus` reads the time: a paying (`active`/`past_due`) subscription whose period ended more
+than 1 day ago reads `past_due`, and more than 11 days ago reads `canceled` (`LATE_AFTER_DAYS`,
+`CANCEL_AFTER_DAYS`). `past_due` takes bookings, `canceled` does not. A daily job
+(`GET /api/billing/reconcile`, `CRON_SECRET`) asks the gateway for the real state of the
+subscriptions that end soon and applies it through the same path as a webhook.

@@ -153,6 +153,9 @@ export class TenancyModule implements NestModule {
         { path: 'api/platform', method: RequestMethod.ALL },
         { path: 'platform/(.*)', method: RequestMethod.ALL },
         { path: 'platform', method: RequestMethod.ALL },
+        // The daily check of the subscriptions, called by the scheduled job (spec 31).
+        { path: 'api/billing/reconcile', method: RequestMethod.GET },
+        { path: 'billing/reconcile', method: RequestMethod.GET },
         // The plans and their prices, for the public site of the product (spec 29).
         { path: 'api/plans', method: RequestMethod.GET },
         { path: 'plans', method: RequestMethod.GET },

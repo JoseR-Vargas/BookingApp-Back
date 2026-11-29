@@ -7,6 +7,7 @@ import {
   InvalidSubscriptionTransition,
   SubscriptionNotFound,
 } from './billing.errors';
+import { CANCEL_AFTER_DAYS, LATE_AFTER_DAYS } from './billing.constants';
 import { PlanId } from './plans';
 import { Subscription, SubscriptionStatus } from './subscription';
 
@@ -25,17 +26,31 @@ const touch = (
 
 const missing = (): Result<Subscription> => err(new SubscriptionNotFound());
 
-/** The status that counts now: a cancellation at the end of the period takes effect when the period ends. */
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The status that counts now. Two things happen with time and no notice (spec 31):
+ * - a cancellation at the end of the period takes effect when the period ends;
+ * - a paying subscription whose period ended with no new payment becomes `past_due` after a day
+ *   and `canceled` after the retries of the gateway are over. A lost notice cannot leave a
+ *   business with the plan for free forever.
+ */
 export function effectiveStatus(
   subscription: Subscription,
   now: Date,
 ): SubscriptionStatus {
+  const end = subscription.currentPeriodEnd.getTime();
   if (
     subscription.status !== 'canceled' &&
     subscription.cancelAtPeriodEnd &&
-    now.getTime() >= subscription.currentPeriodEnd.getTime()
+    now.getTime() >= end
   ) {
     return 'canceled';
+  }
+  if (subscription.status === 'active' || subscription.status === 'past_due') {
+    const late = now.getTime() - end;
+    if (late > CANCEL_AFTER_DAYS * DAY_MS) return 'canceled';
+    if (late > LATE_AFTER_DAYS * DAY_MS) return 'past_due';
   }
   return subscription.status;
 }

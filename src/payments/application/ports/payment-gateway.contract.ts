@@ -77,6 +77,15 @@ export function describePaymentGatewayContract(
       ).resolves.toBeNull();
     });
 
+    it('says what it knows of a payment: a state, and the facts of the caller', async () => {
+      const { gateway } = build();
+      const state = await gateway.statusOf('pre_1');
+      expect(['active', 'paused', 'canceled', 'pending']).toContain(
+        state.status,
+      );
+      expect(state.metadata).toBeDefined();
+    });
+
     it('can stop and resume the charging of a payment', async () => {
       const { gateway } = build();
       await expect(gateway.cancelAtPeriodEnd('pay_1')).resolves.toBeUndefined();

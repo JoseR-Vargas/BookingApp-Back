@@ -277,6 +277,48 @@ describe('HandlePaymentWebhookUseCase', () => {
     expect(ok(r)).toEqual({ outcome: 'ignored' });
     await expect(b.events.has('evt_x')).resolves.toBe(true);
   });
+
+  describe('the notice of a failed charge (spec 31)', () => {
+    const failed = (id: string) => ({
+      id,
+      type: 'payment.failed',
+      tenantSlug: 'sur',
+    });
+
+    it('tells the business once, when it becomes past_due, and not on the retries', async () => {
+      const b = buildBilling();
+      await run(b, succeeded());
+      await run(b, failed('evt_f1'));
+      await run(b, failed('evt_f2'));
+      await run(b, failed('evt_f3'));
+      expect(b.failures.notified).toEqual([{ tenant: null, planId: 'pro' }]);
+    });
+
+    it('tells nothing for an approved payment or for a failure of a business with no subscription', async () => {
+      const b = buildBilling();
+      await run(b, failed('evt_f0'));
+      await run(b, succeeded());
+      expect(b.failures.notified).toEqual([]);
+    });
+
+    it('tells again after the business paid and failed again', async () => {
+      const b = buildBilling();
+      await run(b, succeeded());
+      await run(b, failed('evt_f1'));
+      await run(b, succeeded({ id: 'evt_2' }));
+      await run(b, failed('evt_f2'));
+      expect(b.failures.notified).toHaveLength(2);
+    });
+
+    it('keeps the event applied even when the notice cannot be sent', async () => {
+      const b = buildBilling();
+      await run(b, succeeded());
+      b.failures.fail = true;
+      const r = await run(b, failed('evt_f1'));
+      expect(ok(r)).toEqual({ outcome: 'processed' });
+      await expect(stored(b)).resolves.toMatchObject({ status: 'past_due' });
+    });
+  });
 });
 
 describe('CancelSubscriptionUseCase / ResumeSubscriptionUseCase', () => {

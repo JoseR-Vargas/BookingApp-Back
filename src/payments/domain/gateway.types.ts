@@ -49,6 +49,15 @@ export interface GatewayEvent {
   currentPeriodEnd: Date | null;
 }
 
+/** What the gateway says now about a recurring payment (a subscription). */
+export interface RecurringState {
+  status: 'active' | 'paused' | 'canceled' | 'pending';
+  /** What the caller put in the checkout; empty when the payment is not ours. */
+  metadata: Record<string, string>;
+  /** When the gateway charges next (the end of the period it covers). */
+  nextPaymentDate: Date | null;
+}
+
 /** What the HTTP edge knows about a webhook besides its body. */
 export interface WebhookContext {
   /** Headers, lowercase names. */

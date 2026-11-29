@@ -9,6 +9,9 @@ import { PLAN_GATE } from '../shared/application/plan-gate.port';
 import { SystemClock } from '../shared/infrastructure/system.clock';
 import { TenancyModule } from '../tenancy/tenancy.module';
 import { PAYMENT_EVENT_LOG } from './application/ports/payment-event-log.port';
+import { EmailModule } from '../email/email.module';
+import { PAYMENT_FAILURE_NOTIFIER } from './application/ports/payment-failure-notifier.port';
+import { EmailPaymentFailureNotifier } from './infrastructure/notification/email-payment-failure-notifier';
 import { PaymentsModule } from '../payments/payments.module';
 import { CHECKOUT_RETURN } from './application/ports/checkout-return.port';
 import { PLAN_PRICES } from './application/ports/plan-prices.port';
@@ -29,6 +32,10 @@ import { HandlePaymentWebhookUseCase } from './application/use-cases/handle-paym
 import { ResumeSubscriptionUseCase } from './application/use-cases/resume-subscription.use-case';
 import { StartCheckoutUseCase } from './application/use-cases/start-checkout.use-case';
 import { FakeCheckoutController } from './infrastructure/http/fake-checkout.controller';
+import { ReconcileController } from './infrastructure/http/reconcile.controller';
+import { CronSecretGuard } from './infrastructure/http/cron-secret.guard';
+import { ReconcileSubscriptionsUseCase } from './application/use-cases/reconcile-subscriptions.use-case';
+import { ApplyGatewayEventUseCase } from './application/use-cases/apply-gateway-event.use-case';
 import { PublicPlansController } from './infrastructure/http/public-plans.controller';
 import { PaymentWebhookController } from './infrastructure/http/payment-webhook.controller';
 import { SubscriptionController } from './infrastructure/http/subscription.controller';
@@ -53,6 +60,8 @@ import { SubscriptionPlanGate } from './infrastructure/subscription-plan-gate';
     TenancyModule,
     // The payment gateway (spec 29): its own module, reusable outside billing.
     PaymentsModule,
+    // The mailer and the public URL: the owners are told when a charge fails (spec 31).
+    EmailModule,
     MongooseModule.forFeature([
       { name: SubscriptionRecord.name, schema: SubscriptionSchema },
       { name: PaymentEventRecord.name, schema: PaymentEventSchema },
@@ -61,6 +70,7 @@ import { SubscriptionPlanGate } from './infrastructure/subscription-plan-gate';
   controllers: [
     SubscriptionController,
     PublicPlansController,
+    ReconcileController,
     PaymentWebhookController,
     FakeCheckoutController,
   ],
@@ -79,6 +89,10 @@ import { SubscriptionPlanGate } from './infrastructure/subscription-plan-gate';
     },
     // What the plans cost (a missing price throws at startup with a real gateway) and where the
     // payer comes back to.
+    {
+      provide: PAYMENT_FAILURE_NOTIFIER,
+      useClass: EmailPaymentFailureNotifier,
+    },
     { provide: PLAN_PRICES, useFactory: () => createPlanPrices(process.env) },
     {
       provide: CHECKOUT_RETURN,
@@ -92,7 +106,10 @@ import { SubscriptionPlanGate } from './infrastructure/subscription-plan-gate';
     ResumeSubscriptionUseCase,
     CheckPlanLimitUseCase,
     ApplyPaymentEventUseCase,
+    ApplyGatewayEventUseCase,
     HandlePaymentWebhookUseCase,
+    ReconcileSubscriptionsUseCase,
+    CronSecretGuard,
     SubscriptionPlanGate,
   ],
   exports: [
