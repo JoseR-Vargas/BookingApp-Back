@@ -5,7 +5,10 @@
 //   - no header  -> the default business;
 //   - a valid, existing and active business -> that one;
 //   - an invalid or unknown slug -> 404 `Negocio no encontrado`;
-//   - a suspended business -> 403 `Este negocio no está disponible.`.
+//   - a suspended business -> 403 `Este negocio no está disponible.`;
+//   - a business whose trial is over or whose plan is not paid (spec 32) -> 404 `Negocio no encontrado`
+//     on everything public. The panel of its owner (`/api/admin/*`) keeps answering: without it the
+//     owner could not pay.
 
 import { Inject, Injectable, NestMiddleware } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
@@ -13,7 +16,12 @@ import {
   TENANT_SCOPE,
   TenantScope,
 } from '../../../shared/application/tenant-context.port';
+import {
+  TENANT_ACCESS_GATE,
+  TenantAccessGate,
+} from '../../application/ports/tenant-access-gate.port';
 import { TenantService } from '../../application/tenant.service';
+import { TenantNotFound } from '../../domain/tenant.errors';
 
 /** The header that names the business of a request. */
 export const TENANT_HEADER = 'x-tenant';
@@ -41,11 +49,20 @@ export function slugOfRequest(request: Request): string | undefined {
   return undefined;
 }
 
+/**
+ * What a business with no access still answers: the panel of its owner, and the poll of the panel
+ * that asks for the ids of the bookings (it is guarded like the rest of the panel).
+ */
+export function isPanelRequest(path: string): boolean {
+  return /^\/(api\/)?(admin(\/|$)|bookings\/ids$)/.test(path);
+}
+
 @Injectable()
 export class TenantMiddleware implements NestMiddleware {
   constructor(
     private readonly tenants: TenantService,
     @Inject(TENANT_SCOPE) private readonly scope: TenantScope,
+    @Inject(TENANT_ACCESS_GATE) private readonly access: TenantAccessGate,
   ) {}
 
   async use(
@@ -62,9 +79,18 @@ export class TenantMiddleware implements NestMiddleware {
       throw resolved.error;
     }
     const tenant = resolved.value;
-    this.scope.run(
+    // The gate reads the subscription of the business, so it runs inside its scope.
+    await this.scope.run(
       { id: tenant.id, slug: tenant.slug, isDefault: tenant.isDefault },
-      next,
+      async () => {
+        if (
+          !isPanelRequest(request.path) &&
+          !(await this.access.isOpen(tenant))
+        ) {
+          throw new TenantNotFound();
+        }
+        next();
+      },
     );
   }
 }

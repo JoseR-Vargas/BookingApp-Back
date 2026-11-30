@@ -5,17 +5,15 @@
 import { Tenant } from './tenant';
 
 /** How long a trial lasts. */
-export const TRIAL_DAYS = 14;
-
-/** How many bookings a trial allows. */
-export const TRIAL_BOOKING_QUOTA = 20;
+export const TRIAL_DAYS = 21;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The two values the business keeps for its trial. */
 export interface Trial {
   trialEndsAt: Date;
-  bookingQuota: number;
+  /** The cap of bookings; null when the trial has no cap. */
+  bookingQuota: number | null;
 }
 
 /** The state of a trial at a given moment. */
@@ -35,7 +33,9 @@ export interface TrialStatus {
 export function newTrial(now: Date): Trial {
   return {
     trialEndsAt: new Date(now.getTime() + TRIAL_DAYS * DAY_MS),
-    bookingQuota: TRIAL_BOOKING_QUOTA,
+    // The trial lasts what the site says: 21 days, with no cap of bookings (spec 32). Businesses
+    // created before keep the cap they have.
+    bookingQuota: null,
   };
 }
 

@@ -28,8 +28,8 @@ describe('SignUpBusinessUseCase', () => {
       status: 'active',
       isDefault: false,
       createdAt: NOW,
-      trialEndsAt: new Date('2026-12-09T10:00:00Z'),
-      bookingQuota: 20,
+      trialEndsAt: new Date('2026-12-16T10:00:00Z'),
+      bookingQuota: null,
     });
     expect(result.value.tenant).toEqual({
       slug: 'barberia-sur',

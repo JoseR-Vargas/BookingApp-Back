@@ -171,3 +171,14 @@ than 1 day ago reads `past_due`, and more than 11 days ago reads `canceled` (`LA
 `CANCEL_AFTER_DAYS`). `past_due` takes bookings, `canceled` does not. A daily job
 (`GET /api/billing/reconcile`, `CRON_SECRET`) asks the gateway for the real state of the
 subscriptions that end soon and applies it through the same path as a webhook.
+
+## Trial and access of a business (spec 32)
+
+A new business gets a trial of **21 days with no cap of bookings** (businesses created before keep
+their own deadline and cap). When the trial is over and the business has no subscription, or when
+its subscription reads `canceled` (spec 31), the public side answers **404 `Negocio no
+encontrado`**: catalog, availability, bookings, branding and photos. The panel of the owner
+(`/api/admin/*`, login, plan, payment) keeps answering so the owner can pay. The answer for a
+business is remembered for 30 s, so a payment reaches the public side within that time. The default
+business has no trial and no subscription: it is never closed. A manual suspension by the owner of
+the platform is still a 403.

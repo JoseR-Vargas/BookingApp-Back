@@ -1,3 +1,4 @@
+import { TENANT_ACCESS_GATE } from '../tenancy/application/ports/tenant-access-gate.port';
 // The signup against the real application and the integration database
 // (spec 21): the business it creates, the trial, the block of new bookings and
 // the compensation of a signup that fails halfway.
@@ -103,12 +104,13 @@ describe('Business signup (integration)', () => {
     expect(record).toMatchObject({
       status: 'active',
       isDefault: false,
-      bookingQuota: 20,
+      // The trial has no cap of bookings (spec 32).
+      bookingQuota: null,
     });
     const days =
       ((record!.trialEndsAt as Date).getTime() - Date.now()) / 86_400_000;
-    expect(days).toBeGreaterThan(13.9);
-    expect(days).toBeLessThan(14.1);
+    expect(days).toBeGreaterThan(20.9);
+    expect(days).toBeLessThan(21.1);
 
     // The base: the "Principal" location and the schedule, nothing else.
     expect(await countOf('locations', created.id)).toBe(1);
@@ -141,9 +143,9 @@ describe('Business signup (integration)', () => {
       ok: true,
       user: { email: 'ana@example.com', role: 'owner' },
       trial: {
-        daysLeft: 14,
+        daysLeft: 21,
         bookingsMade: 0,
-        bookingQuota: 20,
+        bookingQuota: null,
         blocked: false,
       },
     });
@@ -363,16 +365,50 @@ describe('Business signup (integration)', () => {
         .expect(200);
     }, 30000);
 
-    it('is blocked when the time is over', async () => {
+    it('is closed to the public when the time is over: not found, with the panel still open (spec 32)', async () => {
       const b = await businessWithCatalog('Tiempo Vencido', {
         trialEndsAt: new Date(Date.now() - 1000),
       });
-      const res = await http()
-        .post('/api/bookings')
-        .set('X-Tenant', b.slug)
-        .send(booking(b, '10:00'));
-      expect(res.status).toBe(403);
-      expect((res.body as { message: string }).message).toBe(LIMIT_MESSAGE);
+      for (const [method, path] of [
+        ['get', '/api/catalog'],
+        ['get', '/api/branding'],
+        ['post', '/api/bookings'],
+      ] as const) {
+        const res = await http()
+          [method](path)
+          .set('X-Tenant', b.slug)
+          .send(method === 'post' ? booking(b, '10:00') : undefined);
+        expect(res.status).toBe(404);
+        expect((res.body as { message: string }).message).toBe(
+          'Negocio no encontrado',
+        );
+      }
+      expect(await countOf('bookings', b.id)).toBe(0);
+      // The owner still gets in to pay.
+      await http().get('/api/admin/session').set(b.as).expect(200);
+    }, 30000);
+
+    it('opens again when the owner pays', async () => {
+      const b = await businessWithCatalog('Paga Despues', {
+        trialEndsAt: new Date(Date.now() - 1000),
+      });
+      await http().get('/api/catalog').set('X-Tenant', b.slug).expect(404);
+      await connection.collection('subscriptions').insertOne({
+        tenantId: new Types.ObjectId(b.id),
+        planId: 'pro',
+        status: 'active',
+        currentPeriodEnd: new Date(Date.now() + 20 * 86_400_000),
+        cancelAtPeriodEnd: false,
+        externalPaymentId: 'pre_x',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      // The answer of a business is remembered for 30 s: a new instance of the gate sees the payment.
+      const gate = app.get<{ remembered: Map<string, unknown> }>(
+        TENANT_ACCESS_GATE,
+      );
+      gate.remembered.clear();
+      await http().get('/api/catalog').set('X-Tenant', b.slug).expect(200);
     }, 30000);
 
     it('never blocks a business without a trial', async () => {
