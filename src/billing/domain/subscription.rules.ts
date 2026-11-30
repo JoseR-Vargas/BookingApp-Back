@@ -33,7 +33,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * - a cancellation at the end of the period takes effect when the period ends;
  * - a paying subscription whose period ended with no new payment becomes `past_due` after a day
  *   and `canceled` after the retries of the gateway are over. A lost notice cannot leave a
- *   business with the plan for free forever.
+ *   business with the plan for free forever;
+ * - a trial whose time is over reads `canceled` at once.
  */
 export function effectiveStatus(
   subscription: Subscription,
@@ -45,6 +46,10 @@ export function effectiveStatus(
     subscription.cancelAtPeriodEnd &&
     now.getTime() >= end
   ) {
+    return 'canceled';
+  }
+  // A trial has no charge to retry: when its time is over the business is closed at once (spec 33).
+  if (subscription.status === 'trialing' && now.getTime() >= end) {
     return 'canceled';
   }
   if (subscription.status === 'active' || subscription.status === 'past_due') {

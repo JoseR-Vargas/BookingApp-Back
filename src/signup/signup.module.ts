@@ -10,6 +10,8 @@ import { EmailModule } from '../email/email.module';
 import { TenancyModule } from '../tenancy/tenancy.module';
 import { BUSINESS_SEEDER } from './application/ports/business-seeder.port';
 import { SIGNUP_RATE_LIMITER } from './application/ports/signup-rate-limiter.port';
+import { TRIAL_PLAN_STARTER } from './application/ports/trial-plan-starter.port';
+import { BillingTrialPlanStarter } from './infrastructure/billing-trial-plan-starter';
 import { WELCOME_NOTIFIER } from './application/ports/welcome-notifier.port';
 import { ProvisionBusinessUseCase } from './application/use-cases/provision-business.use-case';
 import { SignUpBusinessUseCase } from './application/use-cases/sign-up-business.use-case';
@@ -39,6 +41,8 @@ const signupLimit = () => {
     { provide: CLOCK, useClass: SystemClock },
     { provide: BUSINESS_SEEDER, useClass: CatalogBusinessSeeder },
     { provide: WELCOME_NOTIFIER, useClass: EmailWelcomeNotifier },
+    // The trial is the plan Pro (spec 33). BillingModule is global.
+    { provide: TRIAL_PLAN_STARTER, useClass: BillingTrialPlanStarter },
     {
       provide: SIGNUP_RATE_LIMITER,
       useFactory: () =>

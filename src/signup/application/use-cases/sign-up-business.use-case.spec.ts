@@ -80,6 +80,25 @@ describe('SignUpBusinessUseCase', () => {
     ).toBeNull();
   });
 
+  it('starts the trial as the plan Pro, inside the new business, until the end of the trial (spec 33)', async () => {
+    const app = build();
+    await app.useCase.execute(command());
+    const created = app.tenants.rows.find((t) => t.slug === 'barberia-sur')!;
+    expect(app.trialPlans.started).toEqual([
+      { businessId: created.id, endsAt: created.trialEndsAt },
+    ]);
+  });
+
+  it('deletes the business when the trial plan cannot be started', async () => {
+    const app = build();
+    app.trialPlans.failWith = new Error('subscriptions down');
+    await expect(app.useCase.execute(command())).rejects.toThrow(
+      'subscriptions down',
+    );
+    expect(app.erased).toHaveLength(1);
+    expect(app.tenants.rows.map((t) => t.slug)).toEqual(['principal']);
+  });
+
   it('the owner can open another session with the same password', async () => {
     const app = build();
     const result = await app.useCase.execute(command());
@@ -189,6 +208,7 @@ describe('SignUpBusinessUseCase', () => {
         app.context,
         { erase: () => Promise.reject(new Error('cleanup failed')) },
         clock,
+        app.trialPlans,
       );
 
       await expect(failing.execute(command())).rejects.toThrow('seed failed');

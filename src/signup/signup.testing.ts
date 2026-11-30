@@ -18,6 +18,7 @@ import {
 } from '../tenancy/application/ports/tenant.repository';
 import { TenantService } from '../tenancy/application/tenant.service';
 import { NewTenant, Tenant } from '../tenancy/domain/tenant';
+import { TrialPlanStarter } from './application/ports/trial-plan-starter.port';
 import { BusinessSeeder } from './application/ports/business-seeder.port';
 import {
   WelcomeMessage,
@@ -73,6 +74,18 @@ export class Welcome implements WelcomeNotifier {
   }
 }
 
+/** Remembers which businesses had a plan started for their trial. */
+export class TrialPlans implements TrialPlanStarter {
+  started: { businessId: string; endsAt: Date }[] = [];
+  failWith?: Error;
+  constructor(private readonly context: AsyncLocalStorageTenantContext) {}
+  start(endsAt: Date) {
+    if (this.failWith) return Promise.reject(this.failWith);
+    this.started.push({ businessId: this.context.current().id, endsAt });
+    return Promise.resolve();
+  }
+}
+
 export function buildSignup() {
   const tenants = new Tenants();
   const context = new AsyncLocalStorageTenantContext();
@@ -95,6 +108,7 @@ export function buildSignup() {
     },
   };
   const welcome = new Welcome(context);
+  const trialPlans = new TrialPlans(context);
   const sessionWriter: { value: AdminSessionWriter } = { value: sessions };
   const createUser = new CreateAdminUserUseCase(users, hasher, clock);
   const login = new LoginAdminUseCase(
@@ -117,6 +131,7 @@ export function buildSignup() {
     context,
     eraser,
     clock,
+    trialPlans,
   );
   return {
     tenants,
@@ -127,6 +142,7 @@ export function buildSignup() {
     seeded,
     seeder,
     welcome,
+    trialPlans,
     context,
     useCase,
   };

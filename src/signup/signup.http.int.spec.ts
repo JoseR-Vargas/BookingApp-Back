@@ -131,6 +131,40 @@ describe('Business signup (integration)', () => {
       .expect((res) => expect(JSON.stringify(res.body)).toContain('false'));
   });
 
+  it('starts the trial as the plan Pro until the end of the trial, with its limits (spec 33)', async () => {
+    const created = await signUp({ businessName: 'Prueba Pro' });
+    const record = await tenants().findOne({ slug: created.slug });
+    const subscription = await connection
+      .collection('subscriptions')
+      .findOne({ tenantId: new Types.ObjectId(created.id) });
+    expect(subscription).toMatchObject({
+      planId: 'pro',
+      status: 'trialing',
+      cancelAtPeriodEnd: false,
+      externalPaymentId: null,
+    });
+    expect(subscription!.currentPeriodEnd).toEqual(record!.trialEndsAt);
+
+    const session = await http()
+      .get('/api/admin/session')
+      .set('X-Tenant', created.slug)
+      .set('Cookie', created.cookie)
+      .expect(200);
+    expect(session.body).toMatchObject({
+      plan: {
+        planId: 'pro',
+        status: 'trialing',
+        limits: {
+          professionals: 12,
+          locations: 2,
+          bookingsPerMonth: 500,
+          publicPage: true,
+          reminders: true,
+        },
+      },
+    });
+  });
+
   it('opens an admin session of the new business and shows the trial in it', async () => {
     const created = await signUp({ businessName: 'Con Prueba' });
 
@@ -287,6 +321,11 @@ describe('Business signup (integration)', () => {
         email: 'cat@example.com',
       });
       await tenants().updateOne({ slug: created.slug }, { $set: patch });
+      // These tests are about the rules of a business with NO subscription (the ones created before
+      // spec 33); a new business starts its trial as the plan Pro.
+      await connection
+        .collection('subscriptions')
+        .deleteMany({ tenantId: new Types.ObjectId(created.id) });
       const as = { 'X-Tenant': created.slug, Cookie: created.cookie };
       const professional = await http()
         .post('/api/admin/professionals')

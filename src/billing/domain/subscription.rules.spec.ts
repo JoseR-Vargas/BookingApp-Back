@@ -297,17 +297,29 @@ describe('subscription state machine', () => {
         ).toBe('past_due');
       });
 
-      it('never touches a subscription whose period still runs, or a trial', () => {
+      it('never touches a subscription whose period still runs', () => {
         expect(effectiveStatus(sub(), NOW)).toBe('active');
         expect(
           effectiveStatus(
             sub({
               status: 'trialing',
-              currentPeriodEnd: new Date(NOW.getTime() - 30 * DAY),
+              currentPeriodEnd: new Date(NOW.getTime() + DAY),
             }),
             NOW,
           ),
         ).toBe('trialing');
+      });
+
+      it('reads a trial whose time is over as canceled at once: there is no charge to retry (spec 33)', () => {
+        const trial = (agoMs: number) =>
+          sub({
+            status: 'trialing',
+            currentPeriodEnd: new Date(NOW.getTime() - agoMs),
+          });
+        expect(effectiveStatus(trial(0), NOW)).toBe('canceled');
+        expect(effectiveStatus(trial(1), NOW)).toBe('canceled');
+        expect(effectiveStatus(trial(-1), NOW)).toBe('trialing');
+        expect(allowsNewBookings(trial(1), NOW)).toBe(false);
       });
 
       it('past_due still takes bookings and canceled does not', () => {

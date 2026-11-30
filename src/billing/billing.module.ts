@@ -37,6 +37,7 @@ import { FakeCheckoutController } from './infrastructure/http/fake-checkout.cont
 import { ReconcileController } from './infrastructure/http/reconcile.controller';
 import { CronSecretGuard } from './infrastructure/http/cron-secret.guard';
 import { ReconcileSubscriptionsUseCase } from './application/use-cases/reconcile-subscriptions.use-case';
+import { StartTrialPlanUseCase } from './application/use-cases/start-trial-plan.use-case';
 import { ApplyGatewayEventUseCase } from './application/use-cases/apply-gateway-event.use-case';
 import { PublicPlansController } from './infrastructure/http/public-plans.controller';
 import { PaymentWebhookController } from './infrastructure/http/payment-webhook.controller';
@@ -115,6 +116,7 @@ import { SubscriptionPlanGate } from './infrastructure/subscription-plan-gate';
     CheckPlanLimitUseCase,
     ApplyPaymentEventUseCase,
     ApplyGatewayEventUseCase,
+    StartTrialPlanUseCase,
     HandlePaymentWebhookUseCase,
     ReconcileSubscriptionsUseCase,
     CronSecretGuard,
@@ -123,6 +125,8 @@ import { SubscriptionPlanGate } from './infrastructure/subscription-plan-gate';
   exports: [
     PLAN_GATE,
     TENANT_ACCESS_GATE,
+    // A new business starts its trial as the plan Pro (spec 33).
+    StartTrialPlanUseCase,
     GetSubscriptionStatusUseCase,
     SUBSCRIPTION_DIRECTORY,
     SUBSCRIPTION_ADMINISTRATOR,

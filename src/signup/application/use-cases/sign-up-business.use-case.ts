@@ -20,6 +20,10 @@ import { TenantService } from '../../../tenancy/application/tenant.service';
 import { DEFAULT_STORAGE_QUOTA_BYTES } from '../../../tenancy/domain/storage.rules';
 import { newTrial } from '../../../tenancy/domain/trial.rules';
 import { SignupDraft, validateSignup } from '../../domain/signup.rules';
+import {
+  TRIAL_PLAN_STARTER,
+  TrialPlanStarter,
+} from '../ports/trial-plan-starter.port';
 import { withCompensation } from '../with-compensation';
 import { ProvisionBusinessUseCase } from './provision-business.use-case';
 
@@ -43,6 +47,7 @@ export class SignUpBusinessUseCase {
     @Inject(TENANT_SCOPE) private readonly scope: TenantScope,
     @Inject(TENANT_ERASER) private readonly eraser: TenantEraser,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(TRIAL_PLAN_STARTER) private readonly trialPlan: TrialPlanStarter,
   ) {}
 
   async execute(command: SignUpCommand): Promise<Result<SignUpOutcome>> {
@@ -50,10 +55,11 @@ export class SignUpBusinessUseCase {
     if (!valid.ok) return valid;
     const signup = valid.value;
 
+    const trial = newTrial(this.clock.now());
     const created = await this.tenants.create({
       slug: signup.slug,
       name: signup.businessName,
-      trial: newTrial(this.clock.now()),
+      trial,
       storageQuotaBytes: DEFAULT_STORAGE_QUOTA_BYTES,
     });
     if (!created.ok) return created;
@@ -63,7 +69,15 @@ export class SignUpBusinessUseCase {
       async () => {
         const opened = await this.scope.run(
           { id: tenant.id, slug: tenant.slug, isDefault: false },
-          () => this.provision.execute(signup, command.userAgent),
+          async () => {
+            const provisioned = await this.provision.execute(
+              signup,
+              command.userAgent,
+            );
+            // The trial is the plan Pro until the trial ends (spec 33).
+            if (provisioned.ok) await this.trialPlan.start(trial.trialEndsAt);
+            return provisioned;
+          },
         );
         if (!opened.ok) return opened;
         return ok({
