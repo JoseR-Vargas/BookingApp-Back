@@ -5,6 +5,7 @@ import {
   toPublicPlan,
 } from '../billing/infrastructure/http/subscription.presenter';
 import { respond } from '../shared/infrastructure/http/respond';
+import { GetEmailStatusUseCase } from '../tenancy/application/use-cases/get-email-status.use-case';
 import { GetStorageStatusUseCase } from '../tenancy/application/use-cases/get-storage-status.use-case';
 import { GetTrialStatusUseCase } from '../tenancy/application/use-cases/get-trial-status.use-case';
 import { AdminKeyGuard } from './admin-key.guard';
@@ -30,6 +31,8 @@ export interface SessionState {
   storage?: PublicStorage | null;
   /** The plan of the business; null while it has no subscription (spec 23). */
   plan?: PublicPlan | null;
+  /** Whether the owner confirmed the email; false keeps the business closed to the public (spec 34). */
+  emailVerified?: boolean;
 }
 
 /**
@@ -47,6 +50,7 @@ export class AdminSessionController {
     @Optional() private readonly trial?: GetTrialStatusUseCase,
     @Optional() private readonly storage?: GetStorageStatusUseCase,
     @Optional() private readonly plans?: GetSubscriptionStatusUseCase,
+    @Optional() private readonly email?: GetEmailStatusUseCase,
   ) {}
 
   @Get('session')
@@ -66,6 +70,7 @@ export class AdminSessionController {
       ? respond(await this.storage.execute())
       : undefined;
     const plan = this.plans ? respond(await this.plans.execute()) : undefined;
+    const email = this.email ? respond(await this.email.execute()) : undefined;
     return {
       ok: true,
       user: toPublicAdminUser(user),
@@ -76,6 +81,7 @@ export class AdminSessionController {
         : {}),
       // Absent only where the use case is not wired (isolated specs).
       ...(this.plans ? { plan: plan ? toPublicPlan(plan) : null } : {}),
+      ...(email ? { emailVerified: email.verified } : {}),
     };
   }
 }

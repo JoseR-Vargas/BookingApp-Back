@@ -4,17 +4,21 @@
 // - With a subscription, what counts is what it reads now (`effectiveStatus`, spec 31): `canceled`
 //   closes the business, `active` and `past_due` (grace) keep it open.
 // - With no subscription, the trial decides: it closes the business when its time is over.
+// - A business whose owner has not confirmed the email is closed until they do (spec 34).
 // - A business with neither (the default one) is never closed.
 import { Subscription } from './subscription';
 import { effectiveStatus } from './subscription.rules';
 
-export type TenantAccess = 'open' | 'expired';
+/** `unverified`: the owner has not confirmed the email yet (spec 34). */
+export type TenantAccess = 'open' | 'expired' | 'unverified';
 
 export function tenantAccessOf(
-  tenant: { trialEndsAt: Date | null },
+  tenant: { trialEndsAt: Date | null; emailVerifiedAt?: Date | null },
   subscription: Subscription | null,
   now: Date,
 ): TenantAccess {
+  // `null` = waiting for the confirmation; absent = created before spec 34, confirmed by definition.
+  if (tenant.emailVerifiedAt === null) return 'unverified';
   if (subscription) {
     return effectiveStatus(subscription, now) === 'canceled'
       ? 'expired'

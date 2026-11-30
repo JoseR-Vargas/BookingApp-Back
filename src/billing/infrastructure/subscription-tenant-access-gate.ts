@@ -31,11 +31,14 @@ export class SubscriptionTenantAccessGate implements TenantAccessGate {
 
   async isOpen(tenant: Tenant): Promise<boolean> {
     const now = this.clock.now();
-    const known = this.remembered.get(tenant.id);
+    // The state of the email is part of the key: confirming it must open the business at once, not
+    // after the answer that said "closed" is forgotten (spec 34).
+    const key = `${tenant.id}:${tenant.emailVerifiedAt === null ? 'pending' : 'confirmed'}`;
+    const known = this.remembered.get(key);
     if (known && known.until > now.getTime()) return known.open;
     const subscription = await this.subscriptions.find();
     const open = tenantAccessOf(tenant, subscription, now) === 'open';
-    this.remembered.set(tenant.id, {
+    this.remembered.set(key, {
       open,
       until: now.getTime() + ACCESS_CACHE_MS,
     });

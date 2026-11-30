@@ -11,6 +11,9 @@ process.env.GMAIL_USER = '';
 process.env.GMAIL_APP_PASSWORD = '';
 process.env.MAIL_HOST = '127.0.0.1';
 process.env.MAIL_PORT = '1';
+// The confirmation of the email and the one trial per mailbox (spec 34) are off here: there is no mail to
+// confirm. The tests of that rule turn it on.
+process.env.EMAIL_VERIFICATION = 'off';
 import { tenantScopeStorage } from '../infrastructure/tenancy/tenant-scope.storage';
 
 type Fn = (...args: unknown[]) => unknown;

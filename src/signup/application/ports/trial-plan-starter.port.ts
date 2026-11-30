@@ -4,6 +4,8 @@
 
 export interface TrialPlanStarter {
   start(endsAt: Date): Promise<void>;
+  /** The owner confirmed the email: the trial counts from now (spec 34). */
+  restart(endsAt: Date): Promise<void>;
 }
 
 export const TRIAL_PLAN_STARTER = Symbol('TRIAL_PLAN_STARTER');

@@ -149,10 +149,14 @@ describe('POST /api/signup (in-memory adapters)', () => {
 
   it('limits the signups of one IP to 5 per hour with a 429 in Spanish', async () => {
     for (let i = 0; i < 5; i++) {
-      await post(body({ slug: `negocio-${i}` })).expect(201);
+      await post(
+        body({ slug: `negocio-${i}`, email: `ana${i}@example.com` }),
+      ).expect(201);
     }
 
-    const sixth = await post(body({ slug: 'negocio-6' }));
+    const sixth = await post(
+      body({ slug: 'negocio-6', email: 'ana6@example.com' }),
+    );
 
     expect(sixth.status).toBe(429);
     expect((sixth.body as { message: string }).message).toBe(
@@ -162,7 +166,30 @@ describe('POST /api/signup (in-memory adapters)', () => {
     expect(signup.tenants.rows.map((t) => t.slug)).not.toContain('negocio-6');
 
     now += 60 * 60 * 1000 + 1;
-    await post(body({ slug: 'negocio-7' })).expect(201);
+    await post(body({ slug: 'negocio-7', email: 'ana7@example.com' })).expect(
+      201,
+    );
+  });
+
+  it('answers 409 in Spanish when the mailbox already took its trial, even spelled another way (spec 34)', async () => {
+    await post(body({ slug: 'uno', email: 'ana.perez@gmail.com' })).expect(201);
+    const second = await post(
+      body({ slug: 'dos', email: 'AnaPerez+x@gmail.com' }),
+    );
+    expect(second.status).toBe(409);
+    expect((second.body as { message: string }).message).toBe(
+      'Ese correo ya usó la prueba gratis. Entra a tu negocio o elige un plan.',
+    );
+    expect(second.headers['set-cookie']).toBeUndefined();
+    expect(signup.tenants.rows.map((t) => t.slug)).not.toContain('dos');
+  });
+
+  it('answers 400 for a throwaway mailbox (spec 34)', async () => {
+    const res = await post(body({ email: 'x@mailinator.com' }));
+    expect(res.status).toBe(400);
+    expect((res.body as { message: string }).message).toBe(
+      'Usa un correo que sea tuyo: ese servicio no se acepta.',
+    );
   });
 
   it('counts the failed attempts too', async () => {

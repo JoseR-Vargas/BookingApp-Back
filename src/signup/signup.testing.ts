@@ -19,6 +19,16 @@ import {
 import { TenantService } from '../tenancy/application/tenant.service';
 import { NewTenant, Tenant } from '../tenancy/domain/tenant';
 import { TrialPlanStarter } from './application/ports/trial-plan-starter.port';
+import {
+  EmailVerification,
+  EmailVerificationStore,
+} from './application/ports/email-verification-store.port';
+import { TrialEmailRegistry } from './application/ports/trial-email-registry.port';
+import {
+  VerificationMailer,
+  VerificationMessage,
+} from './application/ports/verification-mailer.port';
+import { IssueEmailVerificationUseCase } from './application/use-cases/issue-email-verification.use-case';
 import { BusinessSeeder } from './application/ports/business-seeder.port';
 import {
   WelcomeMessage,
@@ -74,14 +84,61 @@ export class Welcome implements WelcomeNotifier {
   }
 }
 
+/** The mailboxes that took a trial, in memory. */
+export class TrialEmails implements TrialEmailRegistry {
+  claimed = new Map<string, string>();
+  claim(canonical: string, slug: string) {
+    if (this.claimed.has(canonical)) return Promise.resolve(false);
+    this.claimed.set(canonical, slug);
+    return Promise.resolve(true);
+  }
+  release(canonical: string) {
+    this.claimed.delete(canonical);
+    return Promise.resolve();
+  }
+}
+
+/** The links of confirmation, in memory. */
+export class Verifications implements EmailVerificationStore {
+  rows: EmailVerification[] = [];
+  save(verification: EmailVerification) {
+    this.rows = this.rows.filter(
+      (r) => r.tenantSlug !== verification.tenantSlug,
+    );
+    this.rows.push(verification);
+    return Promise.resolve();
+  }
+  findByTokenHash(hash: string) {
+    return Promise.resolve(this.rows.find((r) => r.tokenHash === hash) ?? null);
+  }
+  deleteFor(slug: string) {
+    this.rows = this.rows.filter((r) => r.tenantSlug !== slug);
+    return Promise.resolve();
+  }
+}
+
+/** Remembers the emails of confirmation that would have been sent. */
+export class VerificationMails implements VerificationMailer {
+  sent: VerificationMessage[] = [];
+  send(message: VerificationMessage) {
+    this.sent.push(message);
+    return Promise.resolve();
+  }
+}
+
 /** Remembers which businesses had a plan started for their trial. */
 export class TrialPlans implements TrialPlanStarter {
   started: { businessId: string; endsAt: Date }[] = [];
+  restarted: { businessId: string; endsAt: Date }[] = [];
   failWith?: Error;
   constructor(private readonly context: AsyncLocalStorageTenantContext) {}
   start(endsAt: Date) {
     if (this.failWith) return Promise.reject(this.failWith);
     this.started.push({ businessId: this.context.current().id, endsAt });
+    return Promise.resolve();
+  }
+  restart(endsAt: Date) {
+    this.restarted.push({ businessId: this.context.current().id, endsAt });
     return Promise.resolve();
   }
 }
@@ -109,6 +166,16 @@ export function buildSignup() {
   };
   const welcome = new Welcome(context);
   const trialPlans = new TrialPlans(context);
+  const trialEmails = new TrialEmails();
+  const verifications = new Verifications();
+  const verificationMails = new VerificationMails();
+  const policy = { on: true, enforced: () => policy.on };
+  const issue = new IssueEmailVerificationUseCase(
+    verifications,
+    verificationMails,
+    new NodeSessionTokens(),
+    clock,
+  );
   const sessionWriter: { value: AdminSessionWriter } = { value: sessions };
   const createUser = new CreateAdminUserUseCase(users, hasher, clock);
   const login = new LoginAdminUseCase(
@@ -132,6 +199,9 @@ export function buildSignup() {
     eraser,
     clock,
     trialPlans,
+    policy,
+    trialEmails,
+    issue,
   );
   return {
     tenants,
@@ -143,6 +213,11 @@ export function buildSignup() {
     seeder,
     welcome,
     trialPlans,
+    trialEmails,
+    verifications,
+    verificationMails,
+    policy,
+    issue,
     context,
     useCase,
   };

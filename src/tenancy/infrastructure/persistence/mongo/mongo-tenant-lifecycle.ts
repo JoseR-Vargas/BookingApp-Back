@@ -29,6 +29,15 @@ export class MongoTenantLifecycle implements TenantLifecycleWriter {
     return this.update(id, { trialEndsAt });
   }
 
+  /** Implements `TenantEmailVerifier` (spec 34). */
+  async markEmailVerified(
+    id: string,
+    verifiedAt: Date,
+    trialEndsAt: Date,
+  ): Promise<Tenant> {
+    return this.update(id, { emailVerifiedAt: verifiedAt, trialEndsAt });
+  }
+
   private async update(
     id: string,
     fields: Partial<TenantRecord>,

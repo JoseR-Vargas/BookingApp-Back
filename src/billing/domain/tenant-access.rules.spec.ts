@@ -73,4 +73,54 @@ describe('tenantAccessOf (spec 32)', () => {
       ).toBe('expired');
     });
   });
+
+  describe('the email of the owner (spec 34)', () => {
+    it('is unverified while the email is not confirmed, whatever the subscription says', () => {
+      expect(
+        tenantAccessOf(
+          { trialEndsAt: at(DAY), emailVerifiedAt: null },
+          sub({ status: 'trialing' }),
+          NOW,
+        ),
+      ).toBe('unverified');
+      expect(
+        tenantAccessOf(
+          { trialEndsAt: null, emailVerifiedAt: null },
+          sub(),
+          NOW,
+        ),
+      ).toBe('unverified');
+    });
+
+    it('is open once it is confirmed', () => {
+      expect(
+        tenantAccessOf(
+          { trialEndsAt: at(DAY), emailVerifiedAt: NOW },
+          null,
+          NOW,
+        ),
+      ).toBe('open');
+    });
+
+    it('treats a business with no mark at all as confirmed: it was created before spec 34', () => {
+      expect(tenantAccessOf({ trialEndsAt: at(DAY) }, null, NOW)).toBe('open');
+      expect(
+        tenantAccessOf(
+          { trialEndsAt: at(DAY), emailVerifiedAt: undefined },
+          null,
+          NOW,
+        ),
+      ).toBe('open');
+    });
+
+    it('lets the expiry win once it is confirmed', () => {
+      expect(
+        tenantAccessOf(
+          { trialEndsAt: at(-DAY), emailVerifiedAt: at(-30 * DAY) },
+          null,
+          NOW,
+        ),
+      ).toBe('expired');
+    });
+  });
 });

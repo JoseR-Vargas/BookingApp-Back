@@ -84,4 +84,14 @@ describe('SubscriptionTenantAccessGate (spec 32)', () => {
     await gate.isOpen(tenant());
     expect(reads.count).toBe(3);
   });
+
+  it('closes a business that has not confirmed its email, and opens it the moment it does (spec 34)', async () => {
+    const { gate } = build({ value: null });
+    const pending = tenant({
+      emailVerifiedAt: null,
+      trialEndsAt: new Date(NOW.getTime() + DAY),
+    });
+    expect(await gate.isOpen(pending)).toBe(false);
+    expect(await gate.isOpen({ ...pending, emailVerifiedAt: NOW })).toBe(true);
+  });
 });
