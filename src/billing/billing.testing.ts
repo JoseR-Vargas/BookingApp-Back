@@ -15,6 +15,8 @@ import { ApplyPaymentEventUseCase } from './application/use-cases/apply-payment-
 import { CancelSubscriptionUseCase } from './application/use-cases/cancel-subscription.use-case';
 import { CheckPlanLimitUseCase } from './application/use-cases/check-plan-limit.use-case';
 import { GetSubscriptionStatusUseCase } from './application/use-cases/get-subscription-status.use-case';
+import { PaymentFailureNotifier } from './application/ports/payment-failure-notifier.port';
+import { ApplyGatewayEventUseCase } from './application/use-cases/apply-gateway-event.use-case';
 import { HandlePaymentWebhookUseCase } from './application/use-cases/handle-payment-webhook.use-case';
 import { ResumeSubscriptionUseCase } from './application/use-cases/resume-subscription.use-case';
 import { StartCheckoutUseCase } from './application/use-cases/start-checkout.use-case';
@@ -79,6 +81,17 @@ export function signedEvent(event: Record<string, unknown>, secret = SECRET) {
   return { rawBody, signature: signFakeWebhook(secret, rawBody) };
 }
 
+/** Remembers who would have been told that a charge failed. */
+export class RecordingFailureNotifier implements PaymentFailureNotifier {
+  notified: { tenant: string | null; planId: string }[] = [];
+  fail = false;
+  notify(failure: { planId: string }): Promise<void> {
+    if (this.fail) return Promise.reject(new Error('mail is down'));
+    this.notified.push({ tenant: null, planId: failure.planId });
+    return Promise.resolve();
+  }
+}
+
 export function buildBilling(options: { now?: Date } = {}) {
   const time = { now: options.now ?? NOW };
   const clock: Clock = { now: () => time.now };
@@ -91,13 +104,17 @@ export function buildBilling(options: { now?: Date } = {}) {
   });
   const usage = new FakeUsage();
   const tenants = new TenantService(new Tenants(), new Tenants(), clock);
+  const failures = new RecordingFailureNotifier();
   const apply = new ApplyPaymentEventUseCase(
     subscriptions,
     subscriptions,
     events,
     clock,
+    failures,
   );
+  const applyGateway = new ApplyGatewayEventUseCase(tenants, context, apply);
   return {
+    failures,
     time,
     context,
     subscriptions,
@@ -129,6 +146,7 @@ export function buildBilling(options: { now?: Date } = {}) {
     ),
     gate: new CheckPlanLimitUseCase(subscriptions, usage, clock),
     apply,
-    webhook: new HandlePaymentWebhookUseCase(gateway, tenants, context, apply),
+    applyGateway,
+    webhook: new HandlePaymentWebhookUseCase(gateway, applyGateway),
   };
 }

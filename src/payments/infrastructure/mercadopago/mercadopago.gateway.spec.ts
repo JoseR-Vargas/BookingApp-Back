@@ -427,3 +427,41 @@ describe('MercadoPagoGateway', () => {
     });
   });
 });
+
+describe('MercadoPagoGateway.statusOf (spec 31)', () => {
+  it.each([
+    ['authorized', 'active'],
+    ['paused', 'paused'],
+    ['cancelled', 'canceled'],
+    ['pending', 'pending'],
+    ['something new', 'pending'],
+  ])(
+    'reads a %s subscription as %s, with the facts of the caller and the next charge',
+    async (status, expected) => {
+      const { mp, gateway } = build();
+      mp.on('GET /preapproval/pre_1', 200, {
+        id: 'pre_1',
+        status,
+        external_reference: REFERENCE,
+        next_payment_date: '2026-12-28T12:00:00.000Z',
+      });
+      await expect(gateway.statusOf('pre_1')).resolves.toEqual({
+        status: expected,
+        metadata: { tenant: 'sur', plan: 'pro' },
+        nextPaymentDate: new Date('2026-12-28T12:00:00.000Z'),
+      });
+    },
+  );
+
+  it('answers empty facts for a subscription that is not ours, and fails when Mercado Pago does not know it', async () => {
+    const { mp, gateway } = build();
+    mp.on('GET /preapproval/pre_2', 200, { id: 'pre_2', status: 'authorized' });
+    await expect(gateway.statusOf('pre_2')).resolves.toMatchObject({
+      metadata: {},
+      nextPaymentDate: null,
+    });
+    await expect(gateway.statusOf('missing')).rejects.toBeInstanceOf(
+      PaymentGatewayError,
+    );
+  });
+});

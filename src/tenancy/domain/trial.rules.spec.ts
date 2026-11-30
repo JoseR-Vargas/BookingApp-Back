@@ -1,22 +1,15 @@
-import {
-  TRIAL_BOOKING_QUOTA,
-  TRIAL_DAYS,
-  hasTrial,
-  newTrial,
-  trialStatusOf,
-} from './trial.rules';
+import { TRIAL_DAYS, hasTrial, newTrial, trialStatusOf } from './trial.rules';
 
 const NOW = new Date('2026-11-25T10:00:00Z');
 const DAY = 24 * 60 * 60 * 1000;
 const at = (offsetMs: number) => new Date(NOW.getTime() + offsetMs);
 
 describe('newTrial', () => {
-  it('ends 14 days after now and allows 20 bookings', () => {
-    expect(TRIAL_DAYS).toBe(14);
-    expect(TRIAL_BOOKING_QUOTA).toBe(20);
+  it('ends 21 days after now and has no cap of bookings (spec 32)', () => {
+    expect(TRIAL_DAYS).toBe(21);
     expect(newTrial(NOW)).toEqual({
-      trialEndsAt: at(14 * DAY),
-      bookingQuota: 20,
+      trialEndsAt: at(21 * DAY),
+      bookingQuota: null,
     });
   });
 });

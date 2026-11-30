@@ -3,13 +3,41 @@
 // are bound to adapters.
 
 import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
 import { CLOCK } from '../shared/application/clock.port';
 import { SystemClock } from '../shared/infrastructure/system.clock';
 import { CatalogModule } from '../catalog/catalog.module';
 import { EmailModule } from '../email/email.module';
 import { TenancyModule } from '../tenancy/tenancy.module';
+import { SlidingWindowRateLimiter } from '../shared/infrastructure/rate-limit/sliding-window-rate-limiter';
+import { EMAIL_VERIFICATION_STORE } from './application/ports/email-verification-store.port';
+import { TRIAL_EMAIL_REGISTRY } from './application/ports/trial-email-registry.port';
+import { VERIFICATION_MAILER } from './application/ports/verification-mailer.port';
+import { VERIFICATION_POLICY } from './application/ports/verification-policy.port';
+import { IssueEmailVerificationUseCase } from './application/use-cases/issue-email-verification.use-case';
+import {
+  RESEND_LIMITER,
+  ResendVerificationUseCase,
+} from './application/use-cases/resend-verification.use-case';
+import { VerifyEmailUseCase } from './application/use-cases/verify-email.use-case';
+import { EnvVerificationPolicy } from './infrastructure/env-verification-policy';
+import { ResendVerificationController } from './infrastructure/http/resend-verification.controller';
+import { VerifyEmailController } from './infrastructure/http/verify-email.controller';
+import { EmailVerificationMailer } from './infrastructure/mail/email-verification-mailer';
+import {
+  MongoEmailVerificationStore,
+  MongoTrialEmailRegistry,
+} from './infrastructure/persistence/mongo/mongo-signup.repositories';
+import {
+  EmailVerificationRecord,
+  EmailVerificationSchema,
+  TrialEmailRecord,
+  TrialEmailSchema,
+} from './infrastructure/persistence/mongo/signup.entities';
 import { BUSINESS_SEEDER } from './application/ports/business-seeder.port';
 import { SIGNUP_RATE_LIMITER } from './application/ports/signup-rate-limiter.port';
+import { TRIAL_PLAN_STARTER } from './application/ports/trial-plan-starter.port';
+import { BillingTrialPlanStarter } from './infrastructure/billing-trial-plan-starter';
 import { WELCOME_NOTIFIER } from './application/ports/welcome-notifier.port';
 import { ProvisionBusinessUseCase } from './application/use-cases/provision-business.use-case';
 import { SignUpBusinessUseCase } from './application/use-cases/sign-up-business.use-case';
@@ -33,19 +61,53 @@ const signupLimit = () => {
 @Module({
   // AuthModule is global: CreateAdminUserUseCase and LoginAdminUseCase come from it.
   // CatalogModule is imported so its seeder exists when the module reference looks it up.
-  imports: [TenancyModule, EmailModule, CatalogModule],
-  controllers: [SignupController],
+  imports: [
+    TenancyModule,
+    EmailModule,
+    CatalogModule,
+    MongooseModule.forFeature([
+      { name: TrialEmailRecord.name, schema: TrialEmailSchema },
+      { name: EmailVerificationRecord.name, schema: EmailVerificationSchema },
+    ]),
+  ],
+  controllers: [
+    SignupController,
+    VerifyEmailController,
+    ResendVerificationController,
+  ],
   providers: [
     { provide: CLOCK, useClass: SystemClock },
     { provide: BUSINESS_SEEDER, useClass: CatalogBusinessSeeder },
     { provide: WELCOME_NOTIFIER, useClass: EmailWelcomeNotifier },
+    // The trial is the plan Pro (spec 33). BillingModule is global.
+    { provide: TRIAL_PLAN_STARTER, useClass: BillingTrialPlanStarter },
     {
       provide: SIGNUP_RATE_LIMITER,
       useFactory: () =>
         new InMemorySignupRateLimiter(new SystemClock(), signupLimit()),
     },
+    MongoTrialEmailRegistry,
+    MongoEmailVerificationStore,
+    { provide: TRIAL_EMAIL_REGISTRY, useExisting: MongoTrialEmailRegistry },
+    {
+      provide: EMAIL_VERIFICATION_STORE,
+      useExisting: MongoEmailVerificationStore,
+    },
+    { provide: VERIFICATION_MAILER, useClass: EmailVerificationMailer },
+    { provide: VERIFICATION_POLICY, useClass: EnvVerificationPolicy },
+    {
+      provide: RESEND_LIMITER,
+      useFactory: () =>
+        new SlidingWindowRateLimiter(new SystemClock(), {
+          max: 3,
+          windowMs: 60 * 60 * 1000,
+        }),
+    },
     ProvisionBusinessUseCase,
     SignUpBusinessUseCase,
+    IssueEmailVerificationUseCase,
+    VerifyEmailUseCase,
+    ResendVerificationUseCase,
   ],
 })
 export class SignupModule {}

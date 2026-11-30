@@ -6,6 +6,7 @@ import {
   Checkout,
   CheckoutRequest,
   GatewayEvent,
+  RecurringState,
   WebhookContext,
 } from '../../domain/gateway.types';
 
@@ -42,6 +43,8 @@ export interface RecurringController {
   cancelAtPeriodEnd(externalPaymentId: string): Promise<void>;
   /** Tells the gateway to keep charging. */
   resume(externalPaymentId: string): Promise<void>;
+  /** What the gateway says now about the payment: the daily check reads it (spec 31). */
+  statusOf(externalPaymentId: string): Promise<RecurringState>;
 }
 
 export interface PaymentGateway

@@ -15,6 +15,7 @@ import {
   CheckoutRequest,
   GatewayEvent,
   PaymentGatewayError,
+  RecurringState,
   WebhookContext,
 } from '../../domain/gateway.types';
 import {
@@ -135,6 +136,23 @@ export class MercadoPagoGateway implements PaymentGateway {
 
   async resume(externalPaymentId: string): Promise<void> {
     await this.setStatus(externalPaymentId, 'authorized');
+  }
+
+  async statusOf(externalPaymentId: string): Promise<RecurringState> {
+    const preapproval = await this.getPreapproval(externalPaymentId);
+    const status = text(preapproval.status);
+    return {
+      status:
+        status === 'authorized'
+          ? 'active'
+          : status === 'cancelled'
+            ? 'canceled'
+            : status === 'paused'
+              ? 'paused'
+              : 'pending',
+      metadata: this.metadataOf(preapproval) ?? {},
+      nextPaymentDate: this.dateOf(text(preapproval.next_payment_date)),
+    };
   }
 
   // ----- the subscription changed -----

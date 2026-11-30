@@ -72,6 +72,11 @@ describe('Plans and billing (integration)', () => {
     )[0];
     const record = await tenants().findOne({ slug });
     await tenants().updateOne({ slug }, { $set: patch });
+    // A new business starts its trial as the plan Pro (spec 33). These tests start from a business
+    // with no subscription, like the ones created before: they hire plans themselves.
+    await connection
+      .collection('subscriptions')
+      .deleteMany({ tenantId: record!._id });
     const as = { 'X-Tenant': slug, Cookie: cookie };
     const professional = await http()
       .post('/api/admin/professionals')

@@ -265,13 +265,67 @@ describe('subscription state machine', () => {
       expect(effectiveStatus(s, new Date(NOW.getTime() - 1))).toBe('active');
     });
 
-    it('an active subscription past its end without cancellation stays active (the webhook may be late)', () => {
-      expect(
-        effectiveStatus(
-          sub({ currentPeriodEnd: new Date('2026-01-01T00:00:00Z') }),
-          NOW,
-        ),
-      ).toBe('active');
+    describe('a subscription whose period ended with no payment (spec 31)', () => {
+      const DAY = 24 * 60 * 60 * 1000;
+      const endedAgo = (ms: number) =>
+        sub({ currentPeriodEnd: new Date(NOW.getTime() - ms) });
+
+      it('stays active during the first day: the charge and its notice take a few hours', () => {
+        expect(effectiveStatus(endedAgo(12 * 60 * 60 * 1000), NOW)).toBe(
+          'active',
+        );
+        expect(effectiveStatus(endedAgo(DAY), NOW)).toBe('active');
+      });
+
+      it('reads past_due after that day, while the gateway still retries the charge', () => {
+        expect(effectiveStatus(endedAgo(DAY + 1), NOW)).toBe('past_due');
+        expect(effectiveStatus(endedAgo(2 * DAY), NOW)).toBe('past_due');
+        expect(effectiveStatus(endedAgo(11 * DAY), NOW)).toBe('past_due');
+      });
+
+      it('reads canceled after the retries of the gateway are over', () => {
+        expect(effectiveStatus(endedAgo(11 * DAY + 1), NOW)).toBe('canceled');
+        expect(effectiveStatus(endedAgo(40 * DAY), NOW)).toBe('canceled');
+      });
+
+      it('applies to an already past_due subscription too', () => {
+        expect(
+          effectiveStatus({ ...endedAgo(12 * DAY), status: 'past_due' }, NOW),
+        ).toBe('canceled');
+        expect(
+          effectiveStatus({ ...endedAgo(2 * DAY), status: 'past_due' }, NOW),
+        ).toBe('past_due');
+      });
+
+      it('never touches a subscription whose period still runs', () => {
+        expect(effectiveStatus(sub(), NOW)).toBe('active');
+        expect(
+          effectiveStatus(
+            sub({
+              status: 'trialing',
+              currentPeriodEnd: new Date(NOW.getTime() + DAY),
+            }),
+            NOW,
+          ),
+        ).toBe('trialing');
+      });
+
+      it('reads a trial whose time is over as canceled at once: there is no charge to retry (spec 33)', () => {
+        const trial = (agoMs: number) =>
+          sub({
+            status: 'trialing',
+            currentPeriodEnd: new Date(NOW.getTime() - agoMs),
+          });
+        expect(effectiveStatus(trial(0), NOW)).toBe('canceled');
+        expect(effectiveStatus(trial(1), NOW)).toBe('canceled');
+        expect(effectiveStatus(trial(-1), NOW)).toBe('trialing');
+        expect(allowsNewBookings(trial(1), NOW)).toBe(false);
+      });
+
+      it('past_due still takes bookings and canceled does not', () => {
+        expect(allowsNewBookings(endedAgo(2 * DAY), NOW)).toBe(true);
+        expect(allowsNewBookings(endedAgo(12 * DAY), NOW)).toBe(false);
+      });
     });
 
     it('accepts bookings while trialing, active and past_due; blocks when canceled', () => {

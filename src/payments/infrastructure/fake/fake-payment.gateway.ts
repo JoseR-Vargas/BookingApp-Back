@@ -9,6 +9,7 @@ import {
   Checkout,
   CheckoutRequest,
   GatewayEvent,
+  RecurringState,
 } from '../../domain/gateway.types';
 
 export interface FakePaymentGatewayConfig {
@@ -91,6 +92,24 @@ export class FakePaymentGateway implements PaymentGateway {
       externalPaymentId: text(raw.externalPaymentId),
       currentPeriodEnd,
     };
+  }
+
+  /** What the tests make the fake gateway answer about a payment (`statusOf`). */
+  readonly states = new Map<string, RecurringState>();
+
+  statusOf(externalPaymentId: string): Promise<RecurringState> {
+    const known = this.states.get(externalPaymentId);
+    if (known) return Promise.resolve(known);
+    // `fake_pay_<tenant>_<plan>`: the facts the fake checkout put in the id.
+    const match = /^fake_pay_(.+)_([^_]+)$/.exec(externalPaymentId);
+    const metadata: Record<string, string> = match
+      ? { tenant: match[1], plan: match[2] }
+      : {};
+    return Promise.resolve({
+      status: 'active',
+      metadata,
+      nextPaymentDate: null,
+    });
   }
 
   cancelAtPeriodEnd(externalPaymentId: string): Promise<void> {

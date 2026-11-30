@@ -163,3 +163,40 @@ charge, and keep the secret out of the repository.
 status, checkout, cancel, resume, plan gate, apply event, webhook), `infrastructure/` (Mongo and in-memory
 adapters, `FakePaymentGateway`, the controllers, the factory), `billing.module.ts` (the only place where ports are bound).
 Contract suites: `SubscriptionReader + SubscriptionWriter` and `PaymentEventLog`, run against the in-memory and the MongoDB adapters.
+
+## Time without a payment (spec 31)
+
+`effectiveStatus` reads the time: a paying (`active`/`past_due`) subscription whose period ended more
+than 1 day ago reads `past_due`, and more than 11 days ago reads `canceled` (`LATE_AFTER_DAYS`,
+`CANCEL_AFTER_DAYS`). `past_due` takes bookings, `canceled` does not. A daily job
+(`GET /api/billing/reconcile`, `CRON_SECRET`) asks the gateway for the real state of the
+subscriptions that end soon and applies it through the same path as a webhook.
+
+## Trial and access of a business (spec 32)
+
+A new business gets a trial of **21 days with no cap of bookings** (businesses created before keep
+their own deadline and cap). When the trial is over and the business has no subscription, or when
+its subscription reads `canceled` (spec 31), the public side answers **404 `Negocio no
+encontrado`**: catalog, availability, bookings, branding and photos. The panel of the owner
+(`/api/admin/*`, login, plan, payment) keeps answering so the owner can pay. The answer for a
+business is remembered for 30 s, so a payment reaches the public side within that time. The default
+business has no trial and no subscription: it is never closed. A manual suspension by the owner of
+the platform is still a 403.
+
+## Confirmed email and one trial per mailbox (spec 34)
+
+A signup claims its mailbox in `trial_emails` (canonical form: lowercase, no `+alias`, and in Gmail no
+dots; `googlemail.com` is `gmail.com`). A second signup with the same mailbox answers **409**. The
+registry lives apart from the businesses: deleting a business does not give its mailbox another
+trial. Throwaway domains (a short list in `trial-email.rules.ts`) answer 400.
+
+The new business is created with `emailVerifiedAt: null` and stays closed to the public (404, like an
+expired one) until its owner opens the link sent by email (`GET /api/signup/verify?token=`, single
+use, 48 hours, only the SHA-256 of the token is stored). Confirming starts the 21 days from that
+moment (it restarts the trial subscription too). The panel stays open and shows "Confirma tu correo"
+with a button that calls `POST /api/admin/email/resend` (3 an hour per business). A business with no
+`emailVerifiedAt` at all was created before this and counts as confirmed.
+
+`EMAIL_VERIFICATION=off` turns the whole rule off (development and tests). It must be unset in
+production, together with `PUBLIC_APP_URL`, `GMAIL_USER` and `GMAIL_APP_PASSWORD`, or nobody can
+confirm.

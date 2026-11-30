@@ -39,6 +39,8 @@ export function toTenant(record: TenantRecord): Tenant {
     storageQuotaBytes: record.storageQuotaBytes ?? null,
     storageUsedBytes: record.storageUsedBytes ?? 0,
     storageMeasuredAt: record.storageMeasuredAt ?? null,
+    // Absent stays absent (a business of before spec 34); only `null` means "waiting".
+    emailVerifiedAt: record.emailVerifiedAt,
     reminders: toReminderSettings(record),
   };
 }
@@ -58,5 +60,6 @@ export function toNewTenantRecord(
     storageQuotaBytes: tenant.storageQuotaBytes,
     storageUsedBytes: tenant.storageUsedBytes,
     storageMeasuredAt: tenant.storageMeasuredAt,
+    ...(tenant.emailVerifiedAt === null ? { emailVerifiedAt: null } : {}),
   };
 }

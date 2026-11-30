@@ -304,7 +304,7 @@ describe('the use cases of the owner panel (spec 25)', () => {
 
       expect(result.ok).toBe(true);
       expect(fakes.lifecycle.calls).toEqual([
-        { id: 'id-sur', trialEndsAt: new Date('2026-12-10T10:00:00.000Z') },
+        { id: 'id-sur', trialEndsAt: new Date('2026-12-17T10:00:00.000Z') },
       ]);
     });
 

@@ -79,6 +79,8 @@ import { MongoAdminUserRepository } from './infrastructure/persistence/mongo/mon
     // The owner of the platform (spec 27) hashes passwords and issues tokens the same way.
     PASSWORD_HASHER,
     SESSION_TOKENS,
+    // The billing notices read who the owners of a business are (spec 31).
+    ADMIN_USER_READER,
     AuthenticateAdminSessionUseCase,
     CreateAdminUserUseCase,
     LoginAdminUseCase,

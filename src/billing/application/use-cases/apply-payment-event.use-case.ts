@@ -16,6 +16,10 @@ import {
   startTrialing,
 } from '../../domain/subscription.rules';
 import {
+  PAYMENT_FAILURE_NOTIFIER,
+  PaymentFailureNotifier,
+} from '../ports/payment-failure-notifier.port';
+import {
   PAYMENT_EVENT_LOG,
   PaymentEventLog,
 } from '../ports/payment-event-log.port';
@@ -38,6 +42,8 @@ export class ApplyPaymentEventUseCase {
     @Inject(SUBSCRIPTION_WRITER) private readonly writer: SubscriptionWriter,
     @Inject(PAYMENT_EVENT_LOG) private readonly log: PaymentEventLog,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(PAYMENT_FAILURE_NOTIFIER)
+    private readonly failures: PaymentFailureNotifier,
   ) {}
 
   async execute(
@@ -55,6 +61,14 @@ export class ApplyPaymentEventUseCase {
       type: event.type,
       processedAt: now,
     });
+    // One notice per failure: only when the business becomes past_due, not on every retry.
+    if (
+      next.ok &&
+      next.value?.status === 'past_due' &&
+      current?.status !== 'past_due'
+    ) {
+      await this.tellFailure(next.value);
+    }
     return ok({ outcome: processed ? 'processed' : 'ignored' });
   }
 
@@ -79,6 +93,15 @@ export class ApplyPaymentEventUseCase {
         return cancelNow(current, now);
       default:
         return ok(null);
+    }
+  }
+
+  /** The notice is a courtesy: a mail that cannot be sent never undoes the payment event. */
+  private async tellFailure(subscription: Subscription): Promise<void> {
+    try {
+      await this.failures.notify({ planId: subscription.planId });
+    } catch {
+      // The adapter logs why; the payment event stays applied.
     }
   }
 

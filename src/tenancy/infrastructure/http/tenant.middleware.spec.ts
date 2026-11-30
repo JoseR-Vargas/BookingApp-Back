@@ -1,3 +1,6 @@
+import { TenantMiddleware } from './tenant.middleware';
+import { TenantNotFound } from '../../domain/tenant.errors';
+import { ok } from '../../../shared/domain/result';
 import type { Request } from 'express';
 import { slugOfRequest } from './tenant.middleware';
 
@@ -56,4 +59,88 @@ describe('slugOfRequest', () => {
     expect(slugOfRequest(request('GET'))).toBeUndefined();
     expect(slugOfRequest(request('GET', { 'x-tenant': '  ' }))).toBeUndefined();
   });
+});
+
+describe('TenantMiddleware and the access of the business (spec 32)', () => {
+  const tenant = {
+    id: 't1',
+    slug: 'sur',
+    name: 'Sur',
+    status: 'active' as const,
+    isDefault: false,
+    createdAt: new Date(),
+    trialEndsAt: null,
+    bookingQuota: null,
+    storageQuotaBytes: null,
+    storageUsedBytes: 0,
+    storageMeasuredAt: null,
+  };
+  const build = (open: boolean) => {
+    const seen: string[] = [];
+    const middleware = new TenantMiddleware(
+      {
+        resolve: () => Promise.resolve(ok(tenant)),
+        resolveDefault: () => Promise.resolve(ok(tenant)),
+      } as never,
+      { run: (_t: unknown, fn: () => unknown) => fn() } as never,
+      { isOpen: () => Promise.resolve(open) },
+    );
+    const run = async (path: string, method = 'GET') => {
+      const next = jest.fn();
+      const request = {
+        headers: { 'x-tenant': 'sur' },
+        query: {},
+        method,
+        path,
+        originalUrl: path,
+      };
+      const outcome = await middleware
+        .use(request as never, {} as never, next)
+        .then(
+          () => 'next',
+          (e: unknown) => e,
+        );
+      seen.push(path);
+      return { outcome, next };
+    };
+    return { run };
+  };
+
+  it('lets everything through while the business is open', async () => {
+    const { run } = build(true);
+    expect((await run('/api/catalog')).next).toHaveBeenCalled();
+  });
+
+  it.each([
+    '/api/catalog',
+    '/api/availability',
+    '/api/bookings',
+    '/api/branding',
+    '/api/catalog/professionals/x/photo',
+  ])(
+    'answers "not found" on %s when the business is closed, and never runs the route',
+    async (path) => {
+      const { run } = build(false);
+      const { outcome, next } = await run(
+        path,
+        path === '/api/bookings' ? 'POST' : 'GET',
+      );
+      expect(outcome).toBeInstanceOf(TenantNotFound);
+      expect((outcome as Error).message).toBe('Negocio no encontrado');
+      expect(next).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    '/api/admin/session',
+    '/api/admin/subscription/checkout',
+    '/api/admin/catalog',
+    '/api/bookings/ids',
+  ])(
+    'still answers the panel of the owner on %s when the business is closed',
+    async (path) => {
+      const { run } = build(false);
+      expect((await run(path)).next).toHaveBeenCalled();
+    },
+  );
 });

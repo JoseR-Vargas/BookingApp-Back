@@ -11,7 +11,7 @@ import {
   TENANT_SCOPE,
   TenantScope,
 } from '../../../shared/application/tenant-context.port';
-import { Result, ok } from '../../../shared/domain/result';
+import { Result, err, ok } from '../../../shared/domain/result';
 import {
   TENANT_ERASER,
   TenantEraser,
@@ -20,6 +20,27 @@ import { TenantService } from '../../../tenancy/application/tenant.service';
 import { DEFAULT_STORAGE_QUOTA_BYTES } from '../../../tenancy/domain/storage.rules';
 import { newTrial } from '../../../tenancy/domain/trial.rules';
 import { SignupDraft, validateSignup } from '../../domain/signup.rules';
+import {
+  TRIAL_PLAN_STARTER,
+  TrialPlanStarter,
+} from '../ports/trial-plan-starter.port';
+import {
+  TRIAL_EMAIL_REGISTRY,
+  TrialEmailRegistry,
+} from '../ports/trial-email-registry.port';
+import {
+  VERIFICATION_POLICY,
+  VerificationPolicy,
+} from '../ports/verification-policy.port';
+import {
+  DisposableEmail,
+  TrialEmailAlreadyUsed,
+} from '../../domain/verification.errors';
+import {
+  canonicalEmail,
+  isDisposableEmail,
+} from '../../domain/trial-email.rules';
+import { IssueEmailVerificationUseCase } from './issue-email-verification.use-case';
 import { withCompensation } from '../with-compensation';
 import { ProvisionBusinessUseCase } from './provision-business.use-case';
 
@@ -43,6 +64,10 @@ export class SignUpBusinessUseCase {
     @Inject(TENANT_SCOPE) private readonly scope: TenantScope,
     @Inject(TENANT_ERASER) private readonly eraser: TenantEraser,
     @Inject(CLOCK) private readonly clock: Clock,
+    @Inject(TRIAL_PLAN_STARTER) private readonly trialPlan: TrialPlanStarter,
+    @Inject(VERIFICATION_POLICY) private readonly policy: VerificationPolicy,
+    @Inject(TRIAL_EMAIL_REGISTRY) private readonly registry: TrialEmailRegistry,
+    private readonly issueVerification: IssueEmailVerificationUseCase,
   ) {}
 
   async execute(command: SignUpCommand): Promise<Result<SignUpOutcome>> {
@@ -50,12 +75,32 @@ export class SignUpBusinessUseCase {
     if (!valid.ok) return valid;
     const signup = valid.value;
 
-    const created = await this.tenants.create({
-      slug: signup.slug,
-      name: signup.businessName,
-      trial: newTrial(this.clock.now()),
-      storageQuotaBytes: DEFAULT_STORAGE_QUOTA_BYTES,
-    });
+    // One trial per mailbox, and the owner confirms the email (spec 34). Off only in development and tests.
+    const enforced = this.policy.enforced();
+    const canonical = canonicalEmail(signup.email);
+    if (enforced) {
+      if (isDisposableEmail(signup.email)) return err(new DisposableEmail());
+      if (!(await this.registry.claim(canonical, signup.slug))) {
+        return err(new TrialEmailAlreadyUsed());
+      }
+    }
+    const giveBackTheMailbox = async (): Promise<void> => {
+      if (enforced) await this.registry.release(canonical);
+    };
+
+    const trial = newTrial(this.clock.now());
+    // The mailbox goes back if creating the business fails, with an `Err` or with an exception.
+    const created = await withCompensation(
+      () =>
+        this.tenants.create({
+          slug: signup.slug,
+          name: signup.businessName,
+          trial,
+          storageQuotaBytes: DEFAULT_STORAGE_QUOTA_BYTES,
+          pendingEmailVerification: enforced,
+        }),
+      giveBackTheMailbox,
+    );
     if (!created.ok) return created;
     const tenant = created.value;
 
@@ -63,7 +108,23 @@ export class SignUpBusinessUseCase {
       async () => {
         const opened = await this.scope.run(
           { id: tenant.id, slug: tenant.slug, isDefault: false },
-          () => this.provision.execute(signup, command.userAgent),
+          async () => {
+            const provisioned = await this.provision.execute(
+              signup,
+              command.userAgent,
+            );
+            // The trial is the plan Pro until the trial ends (spec 33).
+            if (provisioned.ok) await this.trialPlan.start(trial.trialEndsAt);
+            if (provisioned.ok && enforced) {
+              await this.issueVerification.execute({
+                tenantSlug: tenant.slug,
+                to: signup.email,
+                adminName: signup.adminName,
+                businessName: tenant.name,
+              });
+            }
+            return provisioned;
+          },
         );
         if (!opened.ok) return opened;
         return ok({
@@ -73,7 +134,10 @@ export class SignUpBusinessUseCase {
           expiresAt: opened.value.expiresAt,
         });
       },
-      () => this.eraser.erase(tenant.id),
+      async () => {
+        await giveBackTheMailbox().catch(() => undefined);
+        await this.eraser.erase(tenant.id);
+      },
     );
   }
 }

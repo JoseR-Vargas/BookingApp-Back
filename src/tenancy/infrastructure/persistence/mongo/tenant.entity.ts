@@ -73,6 +73,13 @@ export class TenantRecord {
   storageMeasuredAt: Date | null;
 
   /**
+   * When the owner confirmed the email (spec 34). No default on purpose: `null` means "waiting" and
+   * an absent field means a business created before the confirmation existed.
+   */
+  @Prop({ type: Date })
+  emailVerifiedAt?: Date | null;
+
+  /**
    * How the business wants its reminders (spec 24). Absent on the businesses
    * made before it: they get the defaults.
    */

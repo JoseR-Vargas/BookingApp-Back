@@ -59,6 +59,7 @@ reciente (10 minutos de tolerancia).
 | `PAYMENT_CURRENCY` | opcional; por defecto `UYU` |
 | `PAYMENT_BACK_URL` | opcional; por defecto `PUBLIC_APP_URL`. A dónde vuelve el cliente al pagar |
 | `MERCADOPAGO_NOTIFICATION_URL` | opcional; solo si no configuraste la URL en la aplicación |
+| `CRON_SECRET` | un texto largo y aleatorio (`openssl rand -hex 32`). Activa la revisión diaria de suscripciones |
 
 Si falta una credencial o un precio, **el backend no arranca** y el mensaje del log dice cuál
 variable falta (así no queda a medio configurar). Después de cambiar variables hay que redesplegar.
@@ -103,3 +104,20 @@ Cancelar de verdad en Mercado Pago es irreversible, por eso no se usa.
   a la API con el Access Token.
 - El Access Token no se escribe en logs ni en mensajes de error.
 - Un mismo aviso repetido cambia el plan una sola vez (idempotencia por el id del evento).
+
+## Renovación mensual y qué pasa si no se paga (spec 31)
+
+Mercado Pago cobra solo cada mes con la tarjeta que el cliente autorizó (nosotros nunca la vemos).
+
+| Momento | Qué hace BookingApp |
+| --- | --- |
+| Cobro aprobado | Extiende el plan hasta la próxima fecha de cobro |
+| Cobro rechazado | Marca el pago como pendiente y **avisa por correo a los dueños** (una vez por fallo). El negocio sigue funcionando |
+| 1 día después de terminar el período sin cobro | El plan figura como "pago pendiente" |
+| 11 días después (los reintentos de Mercado Pago ya terminaron) | El plan figura cancelado: el negocio no recibe reservas nuevas hasta contratar de nuevo |
+| Mercado Pago da de baja la suscripción | Se cancela al recibir el aviso |
+
+**Revisión diaria:** cada día a las 6:00 UTC (`crons` del `vercel.json` del backend) el sistema
+consulta a Mercado Pago las suscripciones que vencen en 2 días o ya vencieron, y corrige lo que falte
+si se perdió un aviso. Para que funcione hay que cargar `CRON_SECRET` en Vercel (backend) y
+redesplegar. Se puede ver el resultado en *Cron Jobs* del proyecto en Vercel.

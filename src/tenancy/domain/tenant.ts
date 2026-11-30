@@ -31,6 +31,11 @@ export interface Tenant {
   storageUsedBytes: number;
   /** When the size was last measured; null when never. */
   storageMeasuredAt: Date | null;
+  /**
+   * When the owner confirmed the email (spec 34). `null` = still waiting; absent = created before
+   * the confirmation existed, which counts as confirmed.
+   */
+  emailVerifiedAt?: Date | null;
   /** How the business wants its reminders (spec 24); absent means "the defaults". */
   reminders?: ReminderSettings;
 }
@@ -47,4 +52,6 @@ export interface NewTenant {
   storageQuotaBytes: number | null;
   storageUsedBytes: number;
   storageMeasuredAt: Date | null;
+  /** `null` for a signup that has to confirm its email (spec 34). */
+  emailVerifiedAt?: Date | null;
 }

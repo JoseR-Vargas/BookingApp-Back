@@ -32,12 +32,14 @@ import { TENANT_BOOKING_COUNTER } from './application/ports/tenant-booking-count
 import { TENANT_ERASER } from './application/ports/tenant-eraser.port';
 import { TENANT_STORAGE_METER } from './application/ports/tenant-storage-meter.port';
 import { TENANT_LIFECYCLE_WRITER } from './application/ports/tenant-lifecycle.port';
+import { TENANT_EMAIL_VERIFIER } from './application/ports/tenant-email-verifier.port';
 import { TENANT_CACHE_INVALIDATOR } from './application/ports/tenant-cache.port';
 import { TENANT_STORAGE_STORE } from './application/ports/tenant-storage-store.port';
 import { GetStorageStatusUseCase } from './application/use-cases/get-storage-status.use-case';
 import { STORAGE_GATE } from '../shared/application/storage-gate.port';
 import { TenancyStorageGate } from './infrastructure/tenancy-storage-gate';
 import { MongoTenantStorageMeter } from './infrastructure/persistence/mongo/mongo-tenant-storage-meter';
+import { GetEmailStatusUseCase } from './application/use-cases/get-email-status.use-case';
 import { GetTrialStatusUseCase } from './application/use-cases/get-trial-status.use-case';
 import { TenantService } from './application/tenant.service';
 import { DefaultTenantScope } from './infrastructure/default-tenant.scope';
@@ -90,13 +92,16 @@ class TenantBootstrap implements OnModuleInit {
     { provide: STORAGE_GATE, useClass: TenancyStorageGate },
     { provide: TENANT_BOOKING_COUNTER, useClass: MongoTenantBookingCounter },
     // The manual changes of the owner of the system (spec 25).
-    { provide: TENANT_LIFECYCLE_WRITER, useClass: MongoTenantLifecycle },
+    MongoTenantLifecycle,
+    { provide: TENANT_LIFECYCLE_WRITER, useExisting: MongoTenantLifecycle },
     { provide: TENANT_CACHE_INVALIDATOR, useExisting: TenantService },
+    { provide: TENANT_EMAIL_VERIFIER, useExisting: MongoTenantLifecycle },
     { provide: TENANT_SCOPE, useClass: AsyncLocalStorageTenantContext },
     { provide: TENANT_CONTEXT, useExisting: TENANT_SCOPE },
     { provide: CLOCK, useClass: SystemClock },
     TenantService,
     GetTrialStatusUseCase,
+    GetEmailStatusUseCase,
     GetStorageStatusUseCase,
     TenantMiddleware,
     DefaultTenantScope,
@@ -114,8 +119,10 @@ class TenantBootstrap implements OnModuleInit {
     TENANT_ERASER,
     TENANT_LIFECYCLE_WRITER,
     TENANT_CACHE_INVALIDATOR,
+    TENANT_EMAIL_VERIFIER,
     TenantService,
     GetTrialStatusUseCase,
+    GetEmailStatusUseCase,
     GetStorageStatusUseCase,
     STORAGE_GATE,
     TenantMiddleware,
@@ -153,6 +160,12 @@ export class TenancyModule implements NestModule {
         { path: 'api/platform', method: RequestMethod.ALL },
         { path: 'platform/(.*)', method: RequestMethod.ALL },
         { path: 'platform', method: RequestMethod.ALL },
+        // The link of the email of confirmation opens before any business is in force (spec 34).
+        { path: 'api/signup/verify', method: RequestMethod.GET },
+        { path: 'signup/verify', method: RequestMethod.GET },
+        // The daily check of the subscriptions, called by the scheduled job (spec 31).
+        { path: 'api/billing/reconcile', method: RequestMethod.GET },
+        { path: 'billing/reconcile', method: RequestMethod.GET },
         // The plans and their prices, for the public site of the product (spec 29).
         { path: 'api/plans', method: RequestMethod.GET },
         { path: 'plans', method: RequestMethod.GET },

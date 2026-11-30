@@ -51,12 +51,7 @@ describe('POST /api/webhooks/payments with Mercado Pago', () => {
       http: mp,
       now: () => Date.now(),
     });
-    const webhook = new HandlePaymentWebhookUseCase(
-      gateway,
-      b.tenants,
-      b.context,
-      b.apply,
-    );
+    const webhook = new HandlePaymentWebhookUseCase(gateway, b.applyGateway);
     const moduleRef = await Test.createTestingModule({
       controllers: [PaymentWebhookController],
       providers: [{ provide: HandlePaymentWebhookUseCase, useValue: webhook }],

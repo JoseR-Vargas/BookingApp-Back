@@ -64,6 +64,8 @@ export class TenantService {
     trial?: Trial;
     /** The cap of data in bytes (spec 22); without it the business has no cap. */
     storageQuotaBytes?: number;
+    /** The owner has to confirm the email before the business opens (spec 34). */
+    pendingEmailVerification?: boolean;
   }): Promise<Result<Tenant>> {
     const slug = normalizeSlug(input.slug);
     if (!isValidSlug(slug)) {
@@ -98,6 +100,7 @@ export class TenantService {
       storageQuotaBytes: input.storageQuotaBytes ?? null,
       storageUsedBytes: 0,
       storageMeasuredAt: null,
+      ...(input.pendingEmailVerification ? { emailVerifiedAt: null } : {}),
     });
     return ok(saved);
   }

@@ -11,7 +11,7 @@ const NOW = new Date('2026-11-26T10:00:00.000Z');
 const IN_TWO_DAYS = new Date('2026-11-28T10:00:00.000Z');
 const LAST_WEEK = new Date('2026-11-19T10:00:00.000Z');
 /** The deadline of a trial that starts again: 14 days (the trial of the signup). */
-const NEW_TRIAL = new Date('2026-12-10T10:00:00.000Z');
+const NEW_TRIAL = new Date('2026-12-17T10:00:00.000Z');
 
 describe('the rules of the owner panel (spec 25)', () => {
   describe('suspending a business', () => {
