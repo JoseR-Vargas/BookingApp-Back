@@ -225,3 +225,14 @@ nothing is charged for 21 days and Mercado Pago charges the first period by itse
 
 In the sandbox the payer must be a test user: sign up with the email of the test buyer
 (`test_user_<digits>@testuser.com`).
+
+### Giving a mailbox its trial back (testing)
+
+The registry is closed on purpose. The owner of the system, with access to the server, can free one:
+
+```bash
+npm run trial-email:release -- --email someone@gmail.com
+```
+
+It uses the `MONGO_URI` of the `.env` (production if that is where it points). The mailbox is compared in
+its canonical form, so any spelling of it works. A customer has no way to do this.
