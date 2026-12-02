@@ -1,15 +1,21 @@
 import { Injectable } from '@nestjs/common';
-import { VerificationPolicy } from '../application/ports/verification-policy.port';
+import {
+  SignupTrialMode,
+  VerificationPolicy,
+} from '../application/ports/verification-policy.port';
 
 /**
- * On unless `EMAIL_VERIFICATION=off` (development and tests, where there is no mail to confirm).
- * Read at every call so a test can flip it.
+ * `SIGNUP_TRIAL` = card (the default) | email | off. `EMAIL_VERIFICATION=off` of the spec 34 still
+ * means off. Read at every call so a test can flip it.
  */
 @Injectable()
 export class EnvVerificationPolicy implements VerificationPolicy {
-  enforced(): boolean {
-    return (
-      (process.env.EMAIL_VERIFICATION ?? '').trim().toLowerCase() !== 'off'
-    );
+  mode(): SignupTrialMode {
+    const chosen = (process.env.SIGNUP_TRIAL ?? '').trim().toLowerCase();
+    if (chosen === 'card' || chosen === 'email' || chosen === 'off') {
+      return chosen;
+    }
+    const legacy = (process.env.EMAIL_VERIFICATION ?? '').trim().toLowerCase();
+    return legacy === 'off' ? 'off' : 'card';
   }
 }

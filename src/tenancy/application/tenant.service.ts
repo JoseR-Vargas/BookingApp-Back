@@ -66,6 +66,8 @@ export class TenantService {
     storageQuotaBytes?: number;
     /** The owner has to confirm the email before the business opens (spec 34). */
     pendingEmailVerification?: boolean;
+    /** Born with the trial with a card: closed until a subscription exists (spec 35). */
+    requiresCard?: boolean;
   }): Promise<Result<Tenant>> {
     const slug = normalizeSlug(input.slug);
     if (!isValidSlug(slug)) {
@@ -101,6 +103,7 @@ export class TenantService {
       storageUsedBytes: 0,
       storageMeasuredAt: null,
       ...(input.pendingEmailVerification ? { emailVerifiedAt: null } : {}),
+      ...(input.requiresCard ? { requiresCard: true } : {}),
     });
     return ok(saved);
   }

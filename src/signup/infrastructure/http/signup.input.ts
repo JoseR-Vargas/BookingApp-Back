@@ -18,3 +18,10 @@ export function parseSignupInput(body: unknown): SignupDraft {
     slug: fields.slug,
   };
 }
+
+/** The plan the owner wants to try (spec 35): anything that is not a text reads as none. */
+export function parsePlanChoice(body: unknown): unknown {
+  return typeof body === 'object' && body !== null
+    ? (body as Record<string, unknown>).planId
+    : undefined;
+}

@@ -19,6 +19,8 @@ export interface PlanStatus {
   status: SubscriptionStatus;
   currentPeriodEnd: Date;
   cancelAtPeriodEnd: boolean;
+  /** The gateway holds a payment method and charges it: it renews (or ends the trial) by itself (spec 35). */
+  autoRenew: boolean;
   limits: PlanLimits;
   usage: PlanUsage;
 }
@@ -33,6 +35,7 @@ export function planStatusOf(
     status: effectiveStatus(subscription, now),
     currentPeriodEnd: subscription.currentPeriodEnd,
     cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+    autoRenew: subscription.externalPaymentId !== null,
     limits: planById(subscription.planId).limits,
     usage,
   };

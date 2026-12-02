@@ -40,12 +40,19 @@ import {
   canonicalEmail,
   isDisposableEmail,
 } from '../../domain/trial-email.rules';
+import {
+  SIGNUP_CHECKOUT_STARTER,
+  SignupCheckoutStarter,
+} from '../ports/signup-checkout-starter.port';
+import { isPlanId } from '../../../billing/domain/plans';
 import { IssueEmailVerificationUseCase } from './issue-email-verification.use-case';
 import { withCompensation } from '../with-compensation';
 import { ProvisionBusinessUseCase } from './provision-business.use-case';
 
 export interface SignUpCommand extends SignupDraft {
   userAgent?: string;
+  /** The paid plan the owner wants to try (spec 35); the plan Pro when it is absent or is not one. */
+  planId?: unknown;
 }
 
 /** What a successful signup hands to the HTTP edge: the plain token goes in the cookie only. */
@@ -54,6 +61,8 @@ export interface SignUpOutcome {
   user: AdminUser;
   token: string;
   expiresAt: Date;
+  /** Where the owner authorizes the card (spec 35); absent without a card or when the gateway failed. */
+  checkoutUrl?: string;
 }
 
 @Injectable()
@@ -68,6 +77,8 @@ export class SignUpBusinessUseCase {
     @Inject(VERIFICATION_POLICY) private readonly policy: VerificationPolicy,
     @Inject(TRIAL_EMAIL_REGISTRY) private readonly registry: TrialEmailRegistry,
     private readonly issueVerification: IssueEmailVerificationUseCase,
+    @Inject(SIGNUP_CHECKOUT_STARTER)
+    private readonly checkout: SignupCheckoutStarter,
   ) {}
 
   async execute(command: SignUpCommand): Promise<Result<SignUpOutcome>> {
@@ -76,7 +87,9 @@ export class SignUpBusinessUseCase {
     const signup = valid.value;
 
     // One trial per mailbox, and the owner confirms the email (spec 34). Off only in development and tests.
-    const enforced = this.policy.enforced();
+    const mode = this.policy.mode();
+    const enforced = mode !== 'off';
+    const withCard = mode === 'card';
     const canonical = canonicalEmail(signup.email);
     if (enforced) {
       if (isDisposableEmail(signup.email)) return err(new DisposableEmail());
@@ -88,7 +101,8 @@ export class SignUpBusinessUseCase {
       if (enforced) await this.registry.release(canonical);
     };
 
-    const trial = newTrial(this.clock.now());
+    // With a card the gateway counts the trial: no dates here (spec 35).
+    const trial = withCard ? undefined : newTrial(this.clock.now());
     // The mailbox goes back if creating the business fails, with an `Err` or with an exception.
     const created = await withCompensation(
       () =>
@@ -97,13 +111,20 @@ export class SignUpBusinessUseCase {
           name: signup.businessName,
           trial,
           storageQuotaBytes: DEFAULT_STORAGE_QUOTA_BYTES,
-          pendingEmailVerification: enforced,
+          pendingEmailVerification: mode === 'email',
+          requiresCard: withCard,
         }),
       giveBackTheMailbox,
     );
     if (!created.ok) return created;
     const tenant = created.value;
 
+    // The plan the owner wants to try: a paid one that exists, or Pro.
+    const chosenPlan =
+      isPlanId(command.planId) && command.planId !== 'gratis'
+        ? command.planId
+        : 'pro';
+    let checkoutUrl: string | null = null;
     return withCompensation(
       async () => {
         const opened = await this.scope.run(
@@ -113,14 +134,22 @@ export class SignUpBusinessUseCase {
               signup,
               command.userAgent,
             );
-            // The trial is the plan Pro until the trial ends (spec 33).
-            if (provisioned.ok) await this.trialPlan.start(trial.trialEndsAt);
-            if (provisioned.ok && enforced) {
+            // Without a card the trial is the plan Pro until the trial ends (spec 33).
+            if (provisioned.ok && trial) {
+              await this.trialPlan.start(trial.trialEndsAt);
+            }
+            if (provisioned.ok && mode === 'email') {
               await this.issueVerification.execute({
                 tenantSlug: tenant.slug,
                 to: signup.email,
                 adminName: signup.adminName,
                 businessName: tenant.name,
+              });
+            }
+            if (provisioned.ok && withCard) {
+              checkoutUrl = await this.checkout.start({
+                planId: chosenPlan,
+                email: signup.email,
               });
             }
             return provisioned;
@@ -132,6 +161,7 @@ export class SignUpBusinessUseCase {
           user: opened.value.user,
           token: opened.value.token,
           expiresAt: opened.value.expiresAt,
+          ...(checkoutUrl ? { checkoutUrl } : {}),
         });
       },
       async () => {

@@ -169,6 +169,7 @@ describe('billing HTTP (in-memory adapters)', () => {
         status: 'active',
         currentPeriodEnd: '2026-12-25T10:00:00.000Z',
         cancelAtPeriodEnd: false,
+        autoRenew: true,
         limits: {
           professionals: 12,
           locations: 2,

@@ -310,16 +310,46 @@ describe('subscription state machine', () => {
         ).toBe('trialing');
       });
 
-      it('reads a trial whose time is over as canceled at once: there is no charge to retry (spec 33)', () => {
+      it('reads a trial with no gateway behind it as canceled at once: there is no charge to wait for (spec 33)', () => {
         const trial = (agoMs: number) =>
           sub({
             status: 'trialing',
+            externalPaymentId: null,
             currentPeriodEnd: new Date(NOW.getTime() - agoMs),
           });
         expect(effectiveStatus(trial(0), NOW)).toBe('canceled');
         expect(effectiveStatus(trial(1), NOW)).toBe('canceled');
         expect(effectiveStatus(trial(-1), NOW)).toBe('trialing');
         expect(allowsNewBookings(trial(1), NOW)).toBe(false);
+      });
+
+      describe('a trial with a payment method in the gateway (spec 35)', () => {
+        const card = (agoMs: number) =>
+          sub({
+            status: 'trialing',
+            externalPaymentId: 'pre_1',
+            currentPeriodEnd: new Date(NOW.getTime() - agoMs),
+          });
+
+        it('waits for the first charge: it does not close at the instant the trial ends', () => {
+          expect(effectiveStatus(card(0), NOW)).toBe('trialing');
+          expect(effectiveStatus(card(DAY), NOW)).toBe('trialing');
+        });
+
+        it('reads past_due after the day of margin and canceled after the retries, like a paying one', () => {
+          expect(effectiveStatus(card(DAY + 1), NOW)).toBe('past_due');
+          expect(effectiveStatus(card(11 * DAY), NOW)).toBe('past_due');
+          expect(effectiveStatus(card(11 * DAY + 1), NOW)).toBe('canceled');
+        });
+
+        it('keeps closing at once a trial that has no gateway behind it (spec 33)', () => {
+          const free = sub({
+            status: 'trialing',
+            externalPaymentId: null,
+            currentPeriodEnd: new Date(NOW.getTime() - 1),
+          });
+          expect(effectiveStatus(free, NOW)).toBe('canceled');
+        });
       });
 
       it('past_due still takes bookings and canceled does not', () => {

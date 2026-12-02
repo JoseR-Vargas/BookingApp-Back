@@ -48,7 +48,7 @@ describe('Email confirmation and one trial per mailbox (integration)', () => {
   const lastToken = () => sent[sent.length - 1].token;
 
   beforeAll(async () => {
-    process.env.EMAIL_VERIFICATION = 'on';
+    process.env.SIGNUP_TRIAL = 'email';
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(VERIFICATION_MAILER)
       .useValue({
@@ -78,7 +78,7 @@ describe('Email confirmation and one trial per mailbox (integration)', () => {
   }, 60000);
 
   afterAll(async () => {
-    process.env.EMAIL_VERIFICATION = 'off';
+    process.env.SIGNUP_TRIAL = 'off';
     await connection.dropDatabase();
     await app.close();
   });
@@ -236,7 +236,7 @@ describe('Email confirmation and one trial per mailbox (integration)', () => {
   });
 
   it('turned off (development and tests) it neither claims the mailbox nor closes the business', async () => {
-    process.env.EMAIL_VERIFICATION = 'off';
+    process.env.SIGNUP_TRIAL = 'off';
     try {
       const a = await signUp('mismo@empresa.com', 'off-a');
       const b = await signUp('mismo@empresa.com', 'off-b');
@@ -244,7 +244,7 @@ describe('Email confirmation and one trial per mailbox (integration)', () => {
       expect(b.status).toBe(201);
       await http().get('/api/catalog').set('X-Tenant', 'off-a').expect(200);
     } finally {
-      process.env.EMAIL_VERIFICATION = 'on';
+      process.env.SIGNUP_TRIAL = 'email';
     }
   });
 });

@@ -63,6 +63,7 @@ describe('GetSubscriptionStatusUseCase', () => {
         status: 'active',
         currentPeriodEnd: END,
         cancelAtPeriodEnd: true,
+        autoRenew: true,
         limits: {
           professionals: 12,
           locations: 2,
@@ -537,6 +538,8 @@ describe('StartCheckoutUseCase asks the gateway for what the owner pays (spec 29
       b.context,
       prices,
       new EnvCheckoutReturn({ PUBLIC_APP_URL: 'https://www.bookingapp.lat' }),
+      b.subscriptions,
+      b.tenantService,
     );
     await b.inBusiness('sur', async () => {
       const out = ok(
@@ -570,11 +573,76 @@ describe('StartCheckoutUseCase asks the gateway for what the owner pays (spec 29
       b.context,
       prices,
       new EnvCheckoutReturn({}),
+      b.subscriptions,
+      b.tenantService,
     );
     await b.inBusiness('sur', async () => {
       await checkout.execute({ planId: 'gratis' });
       await checkout.execute({ planId: 'enterprise' });
     });
     expect(asked).toEqual([]);
+  });
+});
+
+describe('StartCheckoutUseCase and the free trial of the gateway (spec 35)', () => {
+  const asked: CheckoutRequest[] = [];
+  const recorder = {
+    createCheckout: (request: CheckoutRequest) => {
+      asked.push(request);
+      return Promise.resolve({
+        externalPaymentId: 'pre_1',
+        checkoutUrl: 'https://pay.example/c/1',
+      });
+    },
+  };
+  const prices = new EnvPlanPrices({
+    PLAN_PRICE_PRO: '410',
+    PLAN_PRICE_NEGOCIO: '610',
+  });
+  const build2 = () => {
+    const b = buildBilling();
+    const checkout = new StartCheckoutUseCase(
+      recorder,
+      b.context,
+      prices,
+      new EnvCheckoutReturn({}),
+      b.subscriptions,
+      b.tenantService,
+    );
+    return { b, checkout };
+  };
+  beforeEach(() => {
+    asked.length = 0;
+  });
+
+  it('asks for the 21 days of free trial for a business born with the trial with a card and no subscription yet', async () => {
+    const { b, checkout } = build2();
+    b.tenantStore.rows.find((t) => t.slug === 'sur')!.requiresCard = true;
+    await b.inBusiness('sur', () => checkout.execute({ planId: 'pro' }));
+    expect(asked[0].trialDays).toBe(21);
+  });
+
+  it('asks for no free trial for a business that never had that kind of trial', async () => {
+    const { b, checkout } = build2();
+    await b.inBusiness('sur', () => checkout.execute({ planId: 'pro' }));
+    expect(asked[0].trialDays).toBeUndefined();
+  });
+
+  it('asks for no free trial when the business already had a subscription: the trial is used once', async () => {
+    const { b, checkout } = build2();
+    b.tenantStore.rows.find((t) => t.slug === 'sur')!.requiresCard = true;
+    await b.inBusiness('sur', async () => {
+      await b.subscriptions.save({
+        planId: 'pro',
+        status: 'canceled',
+        currentPeriodEnd: NOW,
+        cancelAtPeriodEnd: false,
+        externalPaymentId: 'pre_0',
+        createdAt: NOW,
+        updatedAt: NOW,
+      });
+      await checkout.execute({ planId: 'negocio' });
+    });
+    expect(asked[0].trialDays).toBeUndefined();
   });
 });

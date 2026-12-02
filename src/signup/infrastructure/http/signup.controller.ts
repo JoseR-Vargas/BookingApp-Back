@@ -27,7 +27,7 @@ import {
   SignupRateLimiter,
 } from '../../application/ports/signup-rate-limiter.port';
 import { SignUpBusinessUseCase } from '../../application/use-cases/sign-up-business.use-case';
-import { parseSignupInput } from './signup.input';
+import { parsePlanChoice, parseSignupInput } from './signup.input';
 
 const MAX_USER_AGENT = 200;
 
@@ -59,6 +59,7 @@ export class SignupController {
     ok: true;
     tenant: { slug: string; name: string };
     user: PublicAdminUser;
+    checkoutUrl?: string;
   }> {
     if (!this.limiter.tryConsume(ip || 'unknown')) {
       throw new HttpException(
@@ -69,6 +70,7 @@ export class SignupController {
     const outcome = respond(
       await this.signUp.execute({
         ...parseSignupInput(body),
+        planId: parsePlanChoice(body),
         userAgent: userAgent?.slice(0, MAX_USER_AGENT),
       }),
     );
@@ -81,6 +83,8 @@ export class SignupController {
       ok: true,
       tenant: outcome.tenant,
       user: toPublicAdminUser(outcome.user),
+      // Where the owner authorizes the card for the free trial of the gateway (spec 35).
+      ...(outcome.checkoutUrl ? { checkoutUrl: outcome.checkoutUrl } : {}),
     };
   }
 }

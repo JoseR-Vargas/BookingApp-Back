@@ -123,4 +123,26 @@ describe('tenantAccessOf (spec 32)', () => {
       ).toBe('expired');
     });
   });
+
+  describe('a business born with the trial with a card (spec 35)', () => {
+    it('is closed until the gateway authorizes a subscription', () => {
+      expect(
+        tenantAccessOf({ trialEndsAt: null, requiresCard: true }, null, NOW),
+      ).toBe('needs_plan');
+    });
+
+    it('is open once it has a subscription that is not over', () => {
+      const trial = sub({ status: 'trialing', currentPeriodEnd: at(10 * DAY) });
+      expect(
+        tenantAccessOf({ trialEndsAt: null, requiresCard: true }, trial, NOW),
+      ).toBe('open');
+    });
+
+    it('does not close a business with no mark at all', () => {
+      expect(tenantAccessOf({ trialEndsAt: null }, null, NOW)).toBe('open');
+      expect(
+        tenantAccessOf({ trialEndsAt: null, requiresCard: false }, null, NOW),
+      ).toBe('open');
+    });
+  });
 });

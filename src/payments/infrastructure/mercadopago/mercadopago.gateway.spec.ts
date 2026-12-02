@@ -465,3 +465,85 @@ describe('MercadoPagoGateway.statusOf (spec 31)', () => {
     );
   });
 });
+
+describe('MercadoPagoGateway and the free trial of the gateway (spec 35)', () => {
+  it('asks for a subscription with the days of free trial when the caller wants them', async () => {
+    const { mp, gateway } = build();
+    mp.on('POST /preapproval', 201, {
+      id: 'pre_9',
+      init_point:
+        'https://www.mercadopago.com.uy/subscriptions/checkout?preapproval_id=pre_9',
+    });
+    await gateway.createCheckout({ ...CONTRACT_REQUEST, trialDays: 21 });
+    const body = mp.requests[0].body as {
+      auto_recurring: Record<string, unknown>;
+    };
+    expect(body.auto_recurring.free_trial).toEqual({
+      frequency: 21,
+      frequency_type: 'days',
+    });
+    expect(body.auto_recurring.transaction_amount).toBe(190);
+  });
+
+  it('asks for no free trial when the caller wants none', async () => {
+    const { mp, gateway } = build();
+    mp.on('POST /preapproval', 201, {
+      id: 'pre_9',
+      init_point: 'https://x.test/c',
+    });
+    await gateway.createCheckout(CONTRACT_REQUEST);
+    expect(
+      (mp.requests[0].body as { auto_recurring: Record<string, unknown> })
+        .auto_recurring,
+    ).not.toHaveProperty('free_trial');
+  });
+
+  it('reads an authorized subscription that has charged nothing yet as the start of the trial, until its first charge', async () => {
+    const { mp, gateway } = build();
+    mp.on('GET /preapproval/pre_1', 200, {
+      id: 'pre_1',
+      status: 'authorized',
+      external_reference: REFERENCE,
+      next_payment_date: '2026-12-22T12:00:00.000Z',
+      summarized: { charged_quantity: 0 },
+    });
+    expect(
+      await gateway.parseEvent(notice('subscription_preapproval', 'pre_1')),
+    ).toEqual({
+      id: 'mp:preapproval:pre_1:authorized:2026-12-22T12:00:00.000Z',
+      type: 'subscription.trial_started',
+      metadata: { tenant: 'sur', plan: 'pro' },
+      externalPaymentId: 'pre_1',
+      currentPeriodEnd: new Date('2026-12-22T12:00:00.000Z'),
+    });
+  });
+
+  it('reads an authorized subscription that already charged as a payment', async () => {
+    const { mp, gateway } = build();
+    mp.on('GET /preapproval/pre_1', 200, {
+      id: 'pre_1',
+      status: 'authorized',
+      external_reference: REFERENCE,
+      next_payment_date: '2027-01-22T12:00:00.000Z',
+      summarized: { charged_quantity: 1 },
+    });
+    expect(
+      (await gateway.parseEvent(notice('subscription_preapproval', 'pre_1')))
+        ?.type,
+    ).toBe('payment.succeeded');
+  });
+
+  it('keeps reading a subscription with no summary as a payment (the behavior of before)', async () => {
+    const { mp, gateway } = build();
+    mp.on('GET /preapproval/pre_1', 200, {
+      id: 'pre_1',
+      status: 'authorized',
+      external_reference: REFERENCE,
+      next_payment_date: '2026-12-28T12:00:00.000Z',
+    });
+    expect(
+      (await gateway.parseEvent(notice('subscription_preapproval', 'pre_1')))
+        ?.type,
+    ).toBe('payment.succeeded');
+  });
+});

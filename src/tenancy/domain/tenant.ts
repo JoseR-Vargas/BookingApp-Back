@@ -36,6 +36,11 @@ export interface Tenant {
    * the confirmation existed, which counts as confirmed.
    */
   emailVerifiedAt?: Date | null;
+  /**
+   * Born with the free trial of the gateway, which asks for a card (spec 35): the business stays
+   * closed to the public until a subscription exists. Absent = it was not.
+   */
+  requiresCard?: boolean;
   /** How the business wants its reminders (spec 24); absent means "the defaults". */
   reminders?: ReminderSettings;
 }
@@ -54,4 +59,6 @@ export interface NewTenant {
   storageMeasuredAt: Date | null;
   /** `null` for a signup that has to confirm its email (spec 34). */
   emailVerifiedAt?: Date | null;
+  /** The trial of the gateway asks for a card (spec 35). */
+  requiresCard?: boolean;
 }

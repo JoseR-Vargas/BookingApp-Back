@@ -33,6 +33,8 @@ export interface SessionState {
   plan?: PublicPlan | null;
   /** Whether the owner confirmed the email; false keeps the business closed to the public (spec 34). */
   emailVerified?: boolean;
+  /** The business was born with the trial with a card and has no plan yet: the owner must choose one (spec 35). */
+  planRequired?: boolean;
 }
 
 /**
@@ -82,6 +84,9 @@ export class AdminSessionController {
       // Absent only where the use case is not wired (isolated specs).
       ...(this.plans ? { plan: plan ? toPublicPlan(plan) : null } : {}),
       ...(email ? { emailVerified: email.verified } : {}),
+      ...(email
+        ? { planRequired: email.requiresCard && (plan ?? null) === null }
+        : {}),
     };
   }
 }
