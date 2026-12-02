@@ -16,6 +16,12 @@ import {
 import { checkoutMetadata } from '../../domain/payment-metadata';
 import { CHECKOUT_RETURN, CheckoutReturn } from '../ports/checkout-return.port';
 import { PLAN_PRICES, PlanPrices } from '../ports/plan-prices.port';
+import {
+  SUBSCRIPTION_READER,
+  SubscriptionReader,
+} from '../ports/subscription.repository';
+import { TenantService } from '../../../tenancy/application/tenant.service';
+import { TRIAL_DAYS } from '../../../tenancy/domain/trial.rules';
 
 export interface StartCheckoutOutcome {
   checkoutUrl: string;
@@ -29,6 +35,9 @@ export class StartCheckoutUseCase {
     @Inject(TENANT_CONTEXT) private readonly context: TenantContext,
     @Inject(PLAN_PRICES) private readonly prices: PlanPrices,
     @Inject(CHECKOUT_RETURN) private readonly checkoutReturn: CheckoutReturn,
+    @Inject(SUBSCRIPTION_READER)
+    private readonly subscriptions: SubscriptionReader,
+    private readonly tenants: TenantService,
   ) {}
 
   async execute(command: {
@@ -48,6 +57,7 @@ export class StartCheckoutUseCase {
     }
     const tenant = this.context.current();
     const plan = planById(command.planId);
+    const trialDays = await this.trialDays(tenant.slug);
     const checkout = await this.gateway.createCheckout({
       reference: `${tenant.slug}:${plan.id}`,
       description: `Plan ${plan.name} de BookingApp (${tenant.slug})`,
@@ -57,7 +67,18 @@ export class StartCheckoutUseCase {
       payerEmail: command.payerEmail,
       backUrl: this.checkoutReturn.backUrl(tenant),
       metadata: checkoutMetadata(tenant.slug, plan.id),
+      ...(trialDays > 0 ? { trialDays } : {}),
     });
     return ok(checkout);
+  }
+
+  /**
+   * The days of free trial the gateway gives (spec 35): only a business born with the trial with a
+   * card, and only once: it had no subscription before.
+   */
+  private async trialDays(slug: string): Promise<number> {
+    const resolved = await this.tenants.resolve(slug);
+    if (!resolved.ok || resolved.value.requiresCard !== true) return 0;
+    return (await this.subscriptions.find()) === null ? TRIAL_DAYS : 0;
   }
 }

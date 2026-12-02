@@ -16,9 +16,15 @@ export class GetEmailStatusUseCase {
     @Inject(TENANT_CONTEXT) private readonly context: TenantContext,
   ) {}
 
-  async execute(): Promise<Result<{ verified: boolean }>> {
+  async execute(): Promise<
+    Result<{ verified: boolean; requiresCard: boolean }>
+  > {
     const resolved = await this.tenants.resolve(this.context.current().slug);
     if (!resolved.ok) return err(resolved.error);
-    return ok({ verified: resolved.value.emailVerifiedAt !== null });
+    return ok({
+      verified: resolved.value.emailVerifiedAt !== null,
+      // Born with the trial with a card: it needs a plan to open (spec 35).
+      requiresCard: resolved.value.requiresCard === true,
+    });
   }
 }

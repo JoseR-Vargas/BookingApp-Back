@@ -9,6 +9,8 @@ export interface PublicPlan {
   status: SubscriptionStatus;
   currentPeriodEnd: string;
   cancelAtPeriodEnd: boolean;
+  /** The gateway charges by itself (spec 35). */
+  autoRenew: boolean;
   limits: PlanLimits;
   usage: {
     professionals: number;
@@ -22,6 +24,7 @@ export const toPublicPlan = (plan: PlanStatus): PublicPlan => ({
   status: plan.status,
   currentPeriodEnd: plan.currentPeriodEnd.toISOString(),
   cancelAtPeriodEnd: plan.cancelAtPeriodEnd,
+  autoRenew: plan.autoRenew,
   limits: plan.limits,
   usage: plan.usage,
 });

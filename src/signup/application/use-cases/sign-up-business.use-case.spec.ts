@@ -212,6 +212,7 @@ describe('SignUpBusinessUseCase', () => {
         app.policy,
         app.trialEmails,
         app.issue,
+        app.checkouts,
       );
 
       await expect(failing.execute(command())).rejects.toThrow('seed failed');
@@ -321,7 +322,7 @@ describe('SignUpBusinessUseCase and the one trial per mailbox (spec 34)', () => 
 
   it('with the rule off (development and tests): no claim, no mail, and the business opens at once', async () => {
     const app = build();
-    app.policy.on = false;
+    app.policy.current = 'off';
     const first = await app.useCase.execute(
       command({ email: 'ana@empresa.com' }),
     );
@@ -333,6 +334,88 @@ describe('SignUpBusinessUseCase and the one trial per mailbox (spec 34)', () => 
     expect(app.verificationMails.sent).toEqual([]);
     expect(
       app.tenants.rows.find((t) => t.slug === 'barberia-sur')!.emailVerifiedAt,
+    ).toBeUndefined();
+  });
+});
+
+describe('SignUpBusinessUseCase and the trial with a card (spec 35)', () => {
+  const card = () => {
+    const app = build();
+    app.policy.current = 'card';
+    return app;
+  };
+
+  it('creates the business closed until the gateway authorizes, with no dates of trial, and answers the payment page of the plan chosen', async () => {
+    const app = card();
+    const result = await app.useCase.execute(command({ planId: 'negocio' }));
+    if (!result.ok) throw new Error(result.error.message);
+
+    const created = app.tenants.rows.find((t) => t.slug === 'barberia-sur')!;
+    expect(created.requiresCard).toBe(true);
+    expect(created.trialEndsAt).toBeNull();
+    expect(created.bookingQuota).toBeNull();
+    expect(created.emailVerifiedAt).toBeUndefined();
+    expect(result.value.checkoutUrl).toBe('https://pay.example/checkout/1');
+    expect(app.checkouts.asked).toEqual([
+      { planId: 'negocio', email: 'ana@example.com', businessId: created.id },
+    ]);
+  });
+
+  it('starts no subscription of its own, and sends no link to confirm the email', async () => {
+    const app = card();
+    await app.useCase.execute(command());
+    expect(app.trialPlans.started).toEqual([]);
+    expect(app.verificationMails.sent).toEqual([]);
+    expect(app.verifications.rows).toEqual([]);
+  });
+
+  it.each([[undefined], ['enterprise'], ['gratis'], [7]])(
+    'chooses the plan Pro when the plan sent is %s',
+    async (planId) => {
+      const app = card();
+      await app.useCase.execute(command({ planId }));
+      expect(app.checkouts.asked[0].planId).toBe('pro');
+    },
+  );
+
+  it('still creates the business, with no payment page, when the gateway cannot give one', async () => {
+    const app = card();
+    app.checkouts.url = null;
+    const result = await app.useCase.execute(command());
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.checkoutUrl).toBeUndefined();
+    expect(app.tenants.rows.map((t) => t.slug)).toContain('barberia-sur');
+  });
+
+  it('keeps one business per mailbox, and refuses a throwaway one', async () => {
+    const app = card();
+    await app.useCase.execute(command({ email: 'ana.perez@gmail.com' }));
+    const again = await app.useCase.execute(
+      command({
+        businessName: 'Otra',
+        slug: 'otra',
+        email: 'AnaPerez+x@gmail.com',
+      }),
+    );
+    expect(again.ok).toBe(false);
+    const throwaway = await app.useCase.execute(
+      command({
+        businessName: 'Tres',
+        slug: 'tres',
+        email: 'x@mailinator.com',
+      }),
+    );
+    expect(throwaway.ok).toBe(false);
+  });
+
+  it('in the mode with no card (email) nothing of this happens', async () => {
+    const app = build();
+    const result = await app.useCase.execute(command());
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.value.checkoutUrl).toBeUndefined();
+    expect(app.checkouts.asked).toEqual([]);
+    expect(
+      app.tenants.rows.find((t) => t.slug === 'barberia-sur')!.requiresCard,
     ).toBeUndefined();
   });
 });

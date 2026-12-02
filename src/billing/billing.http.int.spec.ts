@@ -190,6 +190,7 @@ describe('Plans and billing (integration)', () => {
       status: 'active',
       currentPeriodEnd: '2099-01-15T00:00:00.000Z',
       cancelAtPeriodEnd: false,
+      autoRenew: true,
       limits: {
         professionals: 12,
         locations: 2,

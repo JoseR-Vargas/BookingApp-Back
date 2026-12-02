@@ -200,3 +200,28 @@ with a button that calls `POST /api/admin/email/resend` (3 an hour per business)
 `EMAIL_VERIFICATION=off` turns the whole rule off (development and tests). It must be unset in
 production, together with `PUBLIC_APP_URL`, `GMAIL_USER` and `GMAIL_APP_PASSWORD`, or nobody can
 confirm.
+
+## The trial of Mercado Pago, with a card (spec 35)
+
+`SIGNUP_TRIAL=card` (the default) replaces the trial with no card: the signup asks for a plan
+(`planId`: `pro` or `negocio`, Pro when it is missing or invalid) and answers a `checkoutUrl`, where the
+owner authorizes a card with Mercado Pago. The subscription is created with
+`auto_recurring.free_trial = { frequency: 21, frequency_type: "days" }` (verified against the real API):
+nothing is charged for 21 days and Mercado Pago charges the first period by itself.
+
+- The business is born with `requiresCard: true`, no dates of trial and no subscription, and it stays
+  closed to the public (404) until a subscription exists. The panel is open and shows "Elige tu plan
+  para empezar tu prueba" (`planRequired` in `GET /api/admin/session`).
+- An authorized subscription with `summarized.charged_quantity = 0` is `subscription.trial_started`
+  (status `trialing` until the first charge); the first approved charge is `payment.succeeded`
+  (`active`); a rejected one is `payment.failed` (`past_due`, the windows of the spec 31).
+- A trial with a gateway behind it (`externalPaymentId`) waits for the charge like a paying subscription
+  (day of margin, then the retries); a trial with none (spec 33) still closes at once.
+- If the gateway cannot create the subscription at the signup (it is down, a test seller rejects the
+  payer) the business is created anyway, with no `checkoutUrl`, and the owner chooses from the panel.
+- Cancelling the plan pauses the subscription in Mercado Pago, so nothing is charged.
+- One business per mailbox (the registry of the spec 34) and throwaway mailboxes are still refused.
+- `SIGNUP_TRIAL=email` is the trial with no card of the specs 33 and 34; `off` is for development and tests.
+
+In the sandbox the payer must be a test user: sign up with the email of the test buyer
+(`test_user_<digits>@testuser.com`).

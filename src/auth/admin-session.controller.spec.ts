@@ -180,6 +180,7 @@ describe('AdminSessionController plan (spec 23)', () => {
         status: 'past_due',
         currentPeriodEnd: end,
         cancelAtPeriodEnd: true,
+        autoRenew: true,
         limits: {
           professionals: 12,
           locations: 2,
@@ -197,6 +198,7 @@ describe('AdminSessionController plan (spec 23)', () => {
         status: 'past_due',
         currentPeriodEnd: end.toISOString(),
         cancelAtPeriodEnd: true,
+        autoRenew: true,
         limits: {
           professionals: 12,
           locations: 2,

@@ -20,6 +20,8 @@ import {
   ResendVerificationUseCase,
 } from './application/use-cases/resend-verification.use-case';
 import { VerifyEmailUseCase } from './application/use-cases/verify-email.use-case';
+import { SIGNUP_CHECKOUT_STARTER } from './application/ports/signup-checkout-starter.port';
+import { BillingSignupCheckoutStarter } from './infrastructure/billing-signup-checkout-starter';
 import { EnvVerificationPolicy } from './infrastructure/env-verification-policy';
 import { ResendVerificationController } from './infrastructure/http/resend-verification.controller';
 import { VerifyEmailController } from './infrastructure/http/verify-email.controller';
@@ -95,6 +97,10 @@ const signupLimit = () => {
     },
     { provide: VERIFICATION_MAILER, useClass: EmailVerificationMailer },
     { provide: VERIFICATION_POLICY, useClass: EnvVerificationPolicy },
+    {
+      provide: SIGNUP_CHECKOUT_STARTER,
+      useClass: BillingSignupCheckoutStarter,
+    },
     {
       provide: RESEND_LIMITER,
       useFactory: () =>

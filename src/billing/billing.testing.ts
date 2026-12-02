@@ -103,7 +103,8 @@ export function buildBilling(options: { now?: Date } = {}) {
     checkoutBaseUrl: 'http://localhost:5173/plan/fake-checkout',
   });
   const usage = new FakeUsage();
-  const tenants = new TenantService(new Tenants(), new Tenants(), clock);
+  const tenantStore = new Tenants();
+  const tenants = new TenantService(tenantStore, tenantStore, clock);
   const failures = new RecordingFailureNotifier();
   const apply = new ApplyPaymentEventUseCase(
     subscriptions,
@@ -112,8 +113,11 @@ export function buildBilling(options: { now?: Date } = {}) {
     clock,
     failures,
   );
+  const tenantService = tenants;
   const applyGateway = new ApplyGatewayEventUseCase(tenants, context, apply);
   return {
+    tenantStore,
+    tenantService,
     failures,
     time,
     context,
@@ -131,6 +135,8 @@ export function buildBilling(options: { now?: Date } = {}) {
       context,
       new EnvPlanPrices({ PLAN_PRICE_PRO: '190', PLAN_PRICE_NEGOCIO: '490' }),
       new EnvCheckoutReturn({ PUBLIC_APP_URL: 'https://app.example.com' }),
+      subscriptions,
+      tenantService,
     ),
     cancel: new CancelSubscriptionUseCase(
       subscriptions,

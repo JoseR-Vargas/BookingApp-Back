@@ -17,6 +17,11 @@ export interface CheckoutRequest {
   backUrl?: string;
   /** Caller's facts: they travel to the gateway and come back in the events. */
   metadata: Record<string, string>;
+  /**
+   * Days the payer uses it for free: the gateway takes the payment method now and charges the first
+   * period after them (spec 35). Without it the first charge comes at once.
+   */
+  trialDays?: number;
 }
 
 export interface Checkout {

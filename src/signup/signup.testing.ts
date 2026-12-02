@@ -18,6 +18,8 @@ import {
 } from '../tenancy/application/ports/tenant.repository';
 import { TenantService } from '../tenancy/application/tenant.service';
 import { NewTenant, Tenant } from '../tenancy/domain/tenant';
+import { SignupCheckoutStarter } from './application/ports/signup-checkout-starter.port';
+import { SignupTrialMode } from './application/ports/verification-policy.port';
 import { TrialPlanStarter } from './application/ports/trial-plan-starter.port';
 import {
   EmailVerification,
@@ -81,6 +83,17 @@ export class Welcome implements WelcomeNotifier {
   send(message: WelcomeMessage) {
     this.sent.push({ message, businessId: this.context.current().id });
     return Promise.resolve();
+  }
+}
+
+/** The payment pages asked for by the signup, in memory. */
+export class SignupCheckouts implements SignupCheckoutStarter {
+  asked: { planId: string; email: string; businessId: string }[] = [];
+  url: string | null = 'https://pay.example/checkout/1';
+  constructor(private readonly context?: AsyncLocalStorageTenantContext) {}
+  start(input: { planId: string; email: string }) {
+    this.asked.push({ ...input, businessId: this.context?.current().id ?? '' });
+    return Promise.resolve(this.url);
   }
 }
 
@@ -166,10 +179,14 @@ export function buildSignup() {
   };
   const welcome = new Welcome(context);
   const trialPlans = new TrialPlans(context);
+  const checkouts = new SignupCheckouts(context);
   const trialEmails = new TrialEmails();
   const verifications = new Verifications();
   const verificationMails = new VerificationMails();
-  const policy = { on: true, enforced: () => policy.on };
+  const policy: { current: SignupTrialMode; mode: () => SignupTrialMode } = {
+    current: 'email',
+    mode: () => policy.current,
+  };
   const issue = new IssueEmailVerificationUseCase(
     verifications,
     verificationMails,
@@ -202,6 +219,7 @@ export function buildSignup() {
     policy,
     trialEmails,
     issue,
+    checkouts,
   );
   return {
     tenants,
@@ -217,6 +235,7 @@ export function buildSignup() {
     verifications,
     verificationMails,
     policy,
+    checkouts,
     issue,
     context,
     useCase,

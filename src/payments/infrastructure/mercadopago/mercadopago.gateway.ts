@@ -73,6 +73,14 @@ export class MercadoPagoGateway implements PaymentGateway {
         frequency_type: 'months',
         transaction_amount: request.amount,
         currency_id: request.currency,
+        ...(request.trialDays && request.trialDays > 0
+          ? {
+              free_trial: {
+                frequency: request.trialDays,
+                frequency_type: 'days',
+              },
+            }
+          : {}),
       },
       status: 'pending',
     };
@@ -166,7 +174,11 @@ export class MercadoPagoGateway implements PaymentGateway {
       case 'authorized':
         return {
           id: `mp:preapproval:${id}:authorized:${nextPayment ?? ''}`,
-          type: 'payment.succeeded',
+          // Authorized and nothing charged yet: the payer is in the free trial (spec 35) and the first
+          // charge is on `next_payment_date`. Otherwise it is a payment.
+          type: this.chargedNothing(preapproval)
+            ? 'subscription.trial_started'
+            : 'payment.succeeded',
           metadata,
           externalPaymentId: id,
           currentPeriodEnd: this.dateOf(nextPayment),
@@ -284,6 +296,12 @@ export class MercadoPagoGateway implements PaymentGateway {
     if (!reference) return null;
     const metadata = Object.fromEntries(new URLSearchParams(reference));
     return Object.keys(metadata).length > 0 ? metadata : null;
+  }
+
+  /** The gateway says so: `summarized.charged_quantity` is 0. Without a summary it is not assumed. */
+  private chargedNothing(preapproval: Record<string, unknown>): boolean {
+    const summary = asRecord(preapproval.summarized);
+    return summary !== null && Number(summary.charged_quantity) === 0;
   }
 
   private dateOf(value: string | null): Date | null {

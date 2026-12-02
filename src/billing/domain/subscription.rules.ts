@@ -48,11 +48,24 @@ export function effectiveStatus(
   ) {
     return 'canceled';
   }
-  // A trial has no charge to retry: when its time is over the business is closed at once (spec 33).
-  if (subscription.status === 'trialing' && now.getTime() >= end) {
+  // A trial with nothing behind it has no charge to wait for: when its time is over the business is
+  // closed at once (spec 33). A trial with a payment method in the gateway (spec 35) is charged when it
+  // ends, and that takes hours: it waits like a paying subscription does.
+  const chargedByGateway =
+    subscription.status === 'trialing' &&
+    subscription.externalPaymentId !== null;
+  if (
+    subscription.status === 'trialing' &&
+    !chargedByGateway &&
+    now.getTime() >= end
+  ) {
     return 'canceled';
   }
-  if (subscription.status === 'active' || subscription.status === 'past_due') {
+  if (
+    subscription.status === 'active' ||
+    subscription.status === 'past_due' ||
+    chargedByGateway
+  ) {
     const late = now.getTime() - end;
     if (late > CANCEL_AFTER_DAYS * DAY_MS) return 'canceled';
     if (late > LATE_AFTER_DAYS * DAY_MS) return 'past_due';

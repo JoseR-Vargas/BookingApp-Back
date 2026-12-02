@@ -130,6 +130,8 @@ import { SubscriptionPlanGate } from './infrastructure/subscription-plan-gate';
     // A new business starts its trial as the plan Pro (spec 33).
     StartTrialPlanUseCase,
     RestartTrialPlanUseCase,
+    // The signup asks for the payment page of the plan with the free trial (spec 35).
+    StartCheckoutUseCase,
     GetSubscriptionStatusUseCase,
     SUBSCRIPTION_DIRECTORY,
     SUBSCRIPTION_ADMINISTRATOR,

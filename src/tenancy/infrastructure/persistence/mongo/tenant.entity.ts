@@ -79,6 +79,10 @@ export class TenantRecord {
   @Prop({ type: Date })
   emailVerifiedAt?: Date | null;
 
+  /** Born with the free trial of the gateway, which asks for a card (spec 35). Absent = it was not. */
+  @Prop({ type: Boolean })
+  requiresCard?: boolean;
+
   /**
    * How the business wants its reminders (spec 24). Absent on the businesses
    * made before it: they get the defaults.
