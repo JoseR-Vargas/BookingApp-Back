@@ -121,3 +121,18 @@ Mercado Pago cobra solo cada mes con la tarjeta que el cliente autorizó (nosotr
 consulta a Mercado Pago las suscripciones que vencen en 2 días o ya vencieron, y corrige lo que falte
 si se perdió un aviso. Para que funcione hay que cargar `CRON_SECRET` en Vercel (backend) y
 redesplegar. Se puede ver el resultado en *Cron Jobs* del proyecto en Vercel.
+
+## La prueba gratis de 21 días con tarjeta (spec 35)
+
+Desde la spec 35 la prueba de un negocio nuevo la maneja Mercado Pago: el cliente elige Pro o Negocio,
+autoriza su tarjeta y **no se cobra nada durante 21 días**. El día 22 Mercado Pago cobra solo. Si el
+cliente cancela antes (botón "Cancelar al final del período" del panel, que pausa la suscripción) no
+paga nada.
+
+- No hay nada nuevo que configurar en Mercado Pago: es la misma aplicación, el mismo webhook y los
+  mismos eventos "Planes y suscripciones".
+- Para probar en el sandbox, crea el negocio con el correo del comprador de prueba
+  (`test_user_<números>@testuser.com`) y paga con la tarjeta de prueba. Mercado Pago muestra "21 días
+  gratis" y no cobra.
+- Variable: `SIGNUP_TRIAL` (`card` por defecto, `email` para la prueba sin tarjeta de las specs 33 y 34,
+  `off` solo para desarrollo y tests).
