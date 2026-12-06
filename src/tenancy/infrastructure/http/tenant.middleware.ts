@@ -50,11 +50,20 @@ export function slugOfRequest(request: Request): string | undefined {
 }
 
 /**
- * What a business with no access still answers: the panel of its owner, and the poll of the panel
- * that asks for the ids of the bookings (it is guarded like the rest of the panel).
+ * What a business with no access still answers: the panel of its owner (`/admin/*`) and the routes of the
+ * bookings that the dashboard reads and edits (the list, the statistics, the poll of the ids, and one booking
+ * to see, change or delete). All of them are guarded by the session of the panel. What the public does stays
+ * closed: booking, asking the availability and cancelling with a token.
  */
-export function isPanelRequest(path: string): boolean {
-  return /^\/(api\/)?(admin(\/|$)|bookings\/ids$)/.test(path);
+export function isPanelRequest(path: string, method = 'GET'): boolean {
+  if (/^\/(api\/)?admin(\/|$)/.test(path)) return true;
+  const bookings = /^\/(api\/)?bookings(\/[^/]+)?$/.exec(path);
+  if (!bookings) return false;
+  const rest = bookings[2];
+  if (!rest) return method === 'GET'; // the list; POST is the public booking
+  if (rest === '/availability' || rest === '/cancel') return false;
+  if (rest === '/statistics' || rest === '/ids') return method === 'GET';
+  return method === 'GET' || method === 'PATCH' || method === 'DELETE';
 }
 
 @Injectable()
@@ -84,7 +93,7 @@ export class TenantMiddleware implements NestMiddleware {
       { id: tenant.id, slug: tenant.slug, isDefault: tenant.isDefault },
       async () => {
         if (
-          !isPanelRequest(request.path) &&
+          !isPanelRequest(request.path, request.method) &&
           !(await this.access.isOpen(tenant))
         ) {
           throw new TenantNotFound();

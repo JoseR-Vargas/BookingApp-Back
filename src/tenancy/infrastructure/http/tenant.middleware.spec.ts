@@ -143,4 +143,37 @@ describe('TenantMiddleware and the access of the business (spec 32)', () => {
       expect((await run(path)).next).toHaveBeenCalled();
     },
   );
+
+  // The dashboard of the owner reads the bookings of its own business: without it a business that
+  // still waits for its plan showed three "Error cargando..." toasts (spec 35). These routes are
+  // guarded by the admin session; the gate only has to let them reach it.
+  it.each([
+    ['GET', '/api/bookings'],
+    ['GET', '/api/bookings/statistics'],
+    ['GET', '/api/bookings/ids'],
+    ['GET', '/api/bookings/6578a1b2c3d4e5f607182930'],
+    ['PATCH', '/api/bookings/6578a1b2c3d4e5f607182930'],
+    ['DELETE', '/api/bookings/6578a1b2c3d4e5f607182930'],
+  ])(
+    'lets the owner reach %s %s while the business is closed',
+    async (method, path) => {
+      const { run } = build(false);
+      expect((await run(path, method)).next).toHaveBeenCalled();
+    },
+  );
+
+  // What the public does stays closed: nobody books, checks the availability or cancels a business
+  // that does not answer.
+  it.each([
+    ['POST', '/api/bookings'],
+    ['POST', '/api/bookings/availability'],
+    ['GET', '/api/bookings/cancel/some-token'],
+    ['POST', '/api/bookings/cancel/some-token'],
+    ['PUT', '/api/bookings'],
+  ])('keeps %s %s closed to the public', async (method, path) => {
+    const { run } = build(false);
+    const { outcome, next } = await run(path, method);
+    expect(outcome).toBeInstanceOf(TenantNotFound);
+    expect(next).not.toHaveBeenCalled();
+  });
 });
