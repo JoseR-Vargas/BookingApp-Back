@@ -66,10 +66,10 @@ const webhookFor = (topic: string, id: string, ts = String(NOW)) => {
 
 describePaymentGatewayContract('MercadoPagoGateway', () => {
   const mp = new FakeMercadoPago()
-    .on('POST /preapproval', 201, {
-      id: 'pre_1',
+    .on('POST /preapproval_plan', 201, {
+      id: 'plan_1',
       init_point:
-        'https://www.mercadopago.com.uy/subscriptions/checkout?preapproval_id=pre_1',
+        'https://www.mercadopago.com.uy/subscriptions/checkout?preapproval_plan_id=plan_1',
     })
     .on('GET /preapproval/pre_1', 200, {
       id: 'pre_1',
@@ -86,29 +86,28 @@ describePaymentGatewayContract('MercadoPagoGateway', () => {
 
 describe('MercadoPagoGateway', () => {
   describe('createCheckout', () => {
-    it('asks for a monthly subscription with the amount, the currency and the facts of the caller, and answers the link', async () => {
+    it('creates a plan of subscription with the amount, the currency and the facts of the caller, and answers its link', async () => {
       const { mp, gateway } = build();
-      mp.on('POST /preapproval', 201, {
-        id: 'pre_9',
+      mp.on('POST /preapproval_plan', 201, {
+        id: 'plan_9',
         init_point:
-          'https://www.mercadopago.com.uy/subscriptions/checkout?preapproval_id=pre_9',
+          'https://www.mercadopago.com.uy/subscriptions/checkout?preapproval_plan_id=plan_9',
       });
 
       const checkout = await gateway.createCheckout(CONTRACT_REQUEST);
 
       expect(checkout).toEqual({
-        externalPaymentId: 'pre_9',
+        externalPaymentId: 'plan_9',
         checkoutUrl:
-          'https://www.mercadopago.com.uy/subscriptions/checkout?preapproval_id=pre_9',
+          'https://www.mercadopago.com.uy/subscriptions/checkout?preapproval_plan_id=plan_9',
       });
       const [sent] = mp.requests;
       expect(sent.method).toBe('POST');
-      expect(sent.url).toBe('https://api.mercadopago.com/preapproval');
+      expect(sent.url).toBe('https://api.mercadopago.com/preapproval_plan');
       expect(sent.headers.Authorization).toBe(`Bearer ${TOKEN}`);
       expect(sent.body).toEqual({
         reason: 'Plan Pro de BookingApp (sur)',
         external_reference: REFERENCE,
-        payer_email: 'ana@example.com',
         back_url: 'https://app.example.com/n/sur/admin/config',
         auto_recurring: {
           frequency: 1,
@@ -116,13 +115,27 @@ describe('MercadoPagoGateway', () => {
           transaction_amount: 190,
           currency_id: 'UYU',
         },
-        status: 'pending',
       });
+    });
+
+    it('does not tie the subscription to the email of the signup: whoever pays can use any account (spec 35)', async () => {
+      const { mp, gateway } = build();
+      mp.on('POST /preapproval_plan', 201, {
+        id: 'plan_9',
+        init_point: 'https://x.test/c',
+      });
+      await gateway.createCheckout({
+        ...CONTRACT_REQUEST,
+        payerEmail: 'ana@example.com',
+      });
+      const body = mp.requests[0].body as Record<string, unknown>;
+      expect(body).not.toHaveProperty('payer_email');
+      expect(JSON.stringify(body)).not.toContain('ana@example.com');
     });
 
     it('fails with a message that names the HTTP status and never the token', async () => {
       const { mp, gateway } = build();
-      mp.on('POST /preapproval', 400, { message: 'invalid payer_email' });
+      mp.on('POST /preapproval_plan', 400, { message: 'invalid amount' });
       const failure = await gateway
         .createCheckout(CONTRACT_REQUEST)
         .catch((e: unknown) => e);
@@ -133,7 +146,7 @@ describe('MercadoPagoGateway', () => {
 
     it('fails when Mercado Pago answers no link', async () => {
       const { mp, gateway } = build();
-      mp.on('POST /preapproval', 201, { id: 'pre_9' });
+      mp.on('POST /preapproval_plan', 201, { id: 'plan_9' });
       await expect(
         gateway.createCheckout(CONTRACT_REQUEST),
       ).rejects.toBeInstanceOf(PaymentGatewayError);
@@ -469,10 +482,10 @@ describe('MercadoPagoGateway.statusOf (spec 31)', () => {
 describe('MercadoPagoGateway and the free trial of the gateway (spec 35)', () => {
   it('asks for a subscription with the days of free trial when the caller wants them', async () => {
     const { mp, gateway } = build();
-    mp.on('POST /preapproval', 201, {
-      id: 'pre_9',
+    mp.on('POST /preapproval_plan', 201, {
+      id: 'plan_9',
       init_point:
-        'https://www.mercadopago.com.uy/subscriptions/checkout?preapproval_id=pre_9',
+        'https://www.mercadopago.com.uy/subscriptions/checkout?preapproval_plan_id=plan_9',
     });
     await gateway.createCheckout({ ...CONTRACT_REQUEST, trialDays: 21 });
     const body = mp.requests[0].body as {
@@ -487,8 +500,8 @@ describe('MercadoPagoGateway and the free trial of the gateway (spec 35)', () =>
 
   it('asks for no free trial when the caller wants none', async () => {
     const { mp, gateway } = build();
-    mp.on('POST /preapproval', 201, {
-      id: 'pre_9',
+    mp.on('POST /preapproval_plan', 201, {
+      id: 'plan_9',
       init_point: 'https://x.test/c',
     });
     await gateway.createCheckout(CONTRACT_REQUEST);
@@ -545,5 +558,105 @@ describe('MercadoPagoGateway and the free trial of the gateway (spec 35)', () =>
       (await gateway.parseEvent(notice('subscription_preapproval', 'pre_1')))
         ?.type,
     ).toBe('payment.succeeded');
+  });
+});
+
+describe('MercadoPagoGateway and the subscriptions of a plan (spec 35)', () => {
+  const planSubscription = (over: Record<string, unknown> = {}) => ({
+    id: 'pre_7',
+    status: 'authorized',
+    preapproval_plan_id: 'plan_9',
+    // A subscription made from a plan carries no reference of ours.
+    external_reference: '',
+    next_payment_date: '2026-12-28T12:00:00.000Z',
+    summarized: { charged_quantity: 0 },
+    ...over,
+  });
+
+  it('finds the business of a subscription in the plan it was made from', async () => {
+    const { mp, gateway } = build();
+    mp.on('GET /preapproval/pre_7', 200, planSubscription());
+    mp.on('GET /preapproval_plan/plan_9', 200, {
+      id: 'plan_9',
+      external_reference: REFERENCE,
+    });
+    const event = await gateway.parseEvent(
+      notice('subscription_preapproval', 'pre_7'),
+    );
+    expect(event).toMatchObject({
+      type: 'subscription.trial_started',
+      metadata: { tenant: 'sur', plan: 'pro' },
+      externalPaymentId: 'pre_7',
+    });
+  });
+
+  it('prefers the reference of the subscription itself when it has one', async () => {
+    const { mp, gateway } = build();
+    mp.on(
+      'GET /preapproval/pre_7',
+      200,
+      planSubscription({ external_reference: 'tenant=norte&plan=negocio' }),
+    );
+    const event = await gateway.parseEvent(
+      notice('subscription_preapproval', 'pre_7'),
+    );
+    expect(event?.metadata).toEqual({ tenant: 'norte', plan: 'negocio' });
+    expect(mp.requests.map((r) => r.url)).not.toContain(
+      'https://api.mercadopago.com/preapproval_plan/plan_9',
+    );
+  });
+
+  it('ignores a subscription whose plan is not ours (no reference anywhere), and one whose plan cannot be read', async () => {
+    const { mp, gateway } = build();
+    mp.on('GET /preapproval/pre_7', 200, planSubscription());
+    mp.on('GET /preapproval_plan/plan_9', 200, { id: 'plan_9' });
+    expect(
+      (await gateway.parseEvent(notice('subscription_preapproval', 'pre_7')))
+        ?.type,
+    ).toBe('ignored');
+
+    mp.on('GET /preapproval_plan/plan_9', 404, { message: 'not found' });
+    expect(
+      (await gateway.parseEvent(notice('subscription_preapproval', 'pre_7')))
+        ?.type,
+    ).toBe('ignored');
+  });
+
+  it('finds the business of a charge through the plan of its subscription', async () => {
+    const { mp, gateway } = build();
+    mp.on('GET /authorized_payments/7', 200, {
+      id: 7,
+      preapproval_id: 'pre_7',
+      payment: { id: 1, status: 'approved' },
+    });
+    mp.on(
+      'GET /preapproval/pre_7',
+      200,
+      planSubscription({ summarized: { charged_quantity: 1 } }),
+    );
+    mp.on('GET /preapproval_plan/plan_9', 200, {
+      id: 'plan_9',
+      external_reference: REFERENCE,
+    });
+    expect(
+      await gateway.parseEvent(notice('subscription_authorized_payment', '7')),
+    ).toMatchObject({
+      type: 'payment.succeeded',
+      metadata: { tenant: 'sur', plan: 'pro' },
+      externalPaymentId: 'pre_7',
+    });
+  });
+
+  it('reads the state and the business of a subscription of a plan for the daily check', async () => {
+    const { mp, gateway } = build();
+    mp.on('GET /preapproval/pre_7', 200, planSubscription());
+    mp.on('GET /preapproval_plan/plan_9', 200, {
+      id: 'plan_9',
+      external_reference: REFERENCE,
+    });
+    await expect(gateway.statusOf('pre_7')).resolves.toMatchObject({
+      status: 'active',
+      metadata: { tenant: 'sur', plan: 'pro' },
+    });
   });
 });

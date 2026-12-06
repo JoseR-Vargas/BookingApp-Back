@@ -2,8 +2,12 @@
 // Recurring subscriptions ("preapproval") of Mercado Pago, behind the payment gateway ports.
 // API reference: https://www.mercadopago.com.uy/developers/es/reference/online-payments/subscriptions/
 //
-// - createCheckout: POST /preapproval with no card -> `pending` + `init_point` where the payer
-//   authorizes the charge.
+// - createCheckout: POST /preapproval_plan -> `init_point` where the payer subscribes with ANY account
+//   of Mercado Pago (spec 35). A subscription created with `/preapproval` is tied to the `payer_email`
+//   we send, and Mercado Pago refuses a payer who logs in with another email: a customer would have to
+//   know which email to sign up with. A plan ties nothing to a person. The plan keeps our
+//   `external_reference`, and the subscription made from it points to the plan, so the notices find
+//   the business through `preapproval_plan_id`.
 // - webhooks: signed (see mercadopago-signature.ts). The body only says WHAT changed (a topic and
 //   an id); the facts (status, who, until when) are read from the API, never trusted from the body.
 // - cancelAtPeriodEnd/resume: pause / authorize the subscription. A `cancelled` subscription of
@@ -66,7 +70,7 @@ export class MercadoPagoGateway implements PaymentGateway {
   async createCheckout(request: CheckoutRequest): Promise<Checkout> {
     const body: Record<string, unknown> = {
       reason: request.description,
-      // The caller's facts, so the notifications can say whose subscription it is.
+      // The caller's facts: the subscription made from this plan is found through them.
       external_reference: new URLSearchParams(request.metadata).toString(),
       auto_recurring: {
         frequency: 1,
@@ -82,20 +86,19 @@ export class MercadoPagoGateway implements PaymentGateway {
             }
           : {}),
       },
-      status: 'pending',
     };
-    if (request.payerEmail) body.payer_email = request.payerEmail;
+    // No `payer_email` on purpose: whoever pays chooses the account (spec 35).
     if (request.backUrl) body.back_url = request.backUrl;
     if (this.config.notificationUrl) {
       body.notification_url = this.config.notificationUrl;
     }
-    const created = await this.call('POST', '/preapproval', body);
+    const created = await this.call('POST', '/preapproval_plan', body);
     const data = asRecord(created.body);
     const id = data && text(data.id);
     const checkoutUrl = data && text(data.init_point);
     if (created.status >= 300 || !id || !checkoutUrl) {
       throw new PaymentGatewayError(
-        `Mercado Pago did not create the subscription (HTTP ${created.status}).`,
+        `Mercado Pago did not create the plan of the subscription (HTTP ${created.status}).`,
       );
     }
     return { externalPaymentId: id, checkoutUrl };
@@ -158,7 +161,7 @@ export class MercadoPagoGateway implements PaymentGateway {
             : status === 'paused'
               ? 'paused'
               : 'pending',
-      metadata: this.metadataOf(preapproval) ?? {},
+      metadata: (await this.metadataOf(preapproval)) ?? {},
       nextPaymentDate: this.dateOf(text(preapproval.next_payment_date)),
     };
   }
@@ -167,7 +170,7 @@ export class MercadoPagoGateway implements PaymentGateway {
   private async fromPreapproval(id: string): Promise<GatewayEvent> {
     const preapproval = await this.getPreapproval(id);
     const status = text(preapproval.status);
-    const metadata = this.metadataOf(preapproval);
+    const metadata = await this.metadataOf(preapproval);
     if (!metadata) return ignored(`mp:preapproval:${id}:foreign`);
     const nextPayment = text(preapproval.next_payment_date);
     switch (status) {
@@ -217,7 +220,7 @@ export class MercadoPagoGateway implements PaymentGateway {
           : null;
     if (!kind) return ignored(`mp:authpay:${id}:${paymentStatus}`);
     const preapproval = await this.getPreapproval(preapprovalId);
-    const metadata = this.metadataOf(preapproval);
+    const metadata = await this.metadataOf(preapproval);
     if (!metadata) return ignored(`mp:authpay:${id}:foreign`);
     return {
       id: `mp:authpay:${id}:${paymentStatus}`,
@@ -288,11 +291,29 @@ export class MercadoPagoGateway implements PaymentGateway {
     return this.noticeOf(rawBody)?.dataId;
   }
 
-  /** What the caller put in the checkout, or null when this subscription is not ours. */
-  private metadataOf(
+  /**
+   * What the caller put in the checkout, or null when this subscription is not ours. A subscription
+   * made from one of our plans carries no reference of its own: it is read from the plan.
+   */
+  private async metadataOf(
     preapproval: Record<string, unknown>,
+  ): Promise<Record<string, string> | null> {
+    const own = this.parseReference(text(preapproval.external_reference));
+    if (own) return own;
+    const planId = text(preapproval.preapproval_plan_id);
+    if (!planId) return null;
+    const plan = await this.call(
+      'GET',
+      `/preapproval_plan/${encodeURIComponent(planId)}`,
+    );
+    const data = asRecord(plan.body);
+    if (plan.status >= 300 || !data) return null;
+    return this.parseReference(text(data.external_reference));
+  }
+
+  private parseReference(
+    reference: string | null,
   ): Record<string, string> | null {
-    const reference = text(preapproval.external_reference);
     if (!reference) return null;
     const metadata = Object.fromEntries(new URLSearchParams(reference));
     return Object.keys(metadata).length > 0 ? metadata : null;

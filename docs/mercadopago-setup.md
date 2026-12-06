@@ -131,8 +131,10 @@ paga nada.
 
 - No hay nada nuevo que configurar en Mercado Pago: es la misma aplicación, el mismo webhook y los
   mismos eventos "Planes y suscripciones".
-- Para probar en el sandbox, crea el negocio con el correo del comprador de prueba
-  (`test_user_<números>@testuser.com`) y paga con la tarjeta de prueba. Mercado Pago muestra "21 días
-  gratis" y no cobra.
+- El cliente paga con **cualquier cuenta de Mercado Pago**, no tiene que coincidir con el correo del alta
+  (el checkout usa un *plan* de suscripción, no una suscripción atada a un correo).
+- Para probar en el sandbox, entra con el comprador de prueba y paga con la tarjeta de prueba. Mercado
+  Pago muestra "21 días gratis" y no cobra.
+- En producción no puedes pagar con la misma cuenta que cobra: usa otra cuenta de Mercado Pago.
 - Variable: `SIGNUP_TRIAL` (`card` por defecto, `email` para la prueba sin tarjeta de las specs 33 y 34,
   `off` solo para desarrollo y tests).
