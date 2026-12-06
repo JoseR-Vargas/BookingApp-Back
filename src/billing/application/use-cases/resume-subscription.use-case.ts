@@ -2,7 +2,8 @@
 // Undoes a pending cancellation before the period ends (spec 23).
 import { Inject, Injectable } from '@nestjs/common';
 import { CLOCK, Clock } from '../../../shared/application/clock.port';
-import { Result, ok } from '../../../shared/domain/result';
+import { Result, err, ok } from '../../../shared/domain/result';
+import { SubscriptionNotUpdated } from '../../domain/billing.errors';
 import { Subscription } from '../../domain/subscription';
 import { resumeSubscription } from '../../domain/subscription.rules';
 import {
@@ -30,7 +31,11 @@ export class ResumeSubscriptionUseCase {
     const next = resumeSubscription(current, this.clock.now());
     if (!next.ok) return next;
     if (current?.externalPaymentId) {
-      await this.gateway.resume(current.externalPaymentId);
+      try {
+        await this.gateway.resume(current.externalPaymentId);
+      } catch {
+        return err(new SubscriptionNotUpdated());
+      }
     }
     await this.writer.save(next.value);
     return ok(next.value);

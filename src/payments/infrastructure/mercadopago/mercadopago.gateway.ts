@@ -153,12 +153,37 @@ export class MercadoPagoGateway implements PaymentGateway {
     }
   }
 
+  /**
+   * Stops the charging. Never trusted: the state is read before (a second click on an already stopped
+   * subscription is not an error, Mercado Pago refuses to modify a paused one) and after (a "yes" that
+   * leaves the subscription charging would cost the owner money). A cancelled subscription is stopped too.
+   */
   async cancelAtPeriodEnd(externalPaymentId: string): Promise<void> {
+    const stopped = ['paused', 'cancelled'];
+    if (stopped.includes(await this.statusOf_(externalPaymentId))) return;
     await this.setStatus(externalPaymentId, 'paused');
+    const after = await this.statusOf_(externalPaymentId);
+    if (!stopped.includes(after)) {
+      throw new PaymentGatewayError(
+        `Mercado Pago did not stop the subscription: it is still "${after}".`,
+      );
+    }
   }
 
   async resume(externalPaymentId: string): Promise<void> {
+    if ((await this.statusOf_(externalPaymentId)) === 'authorized') return;
     await this.setStatus(externalPaymentId, 'authorized');
+    const after = await this.statusOf_(externalPaymentId);
+    if (after !== 'authorized') {
+      throw new PaymentGatewayError(
+        `Mercado Pago did not resume the subscription: it is "${after}".`,
+      );
+    }
+  }
+
+  /** The raw state Mercado Pago holds for a subscription (`authorized`, `paused`, `cancelled`...). */
+  private async statusOf_(id: string): Promise<string> {
+    return text((await this.getPreapproval(id)).status) ?? 'unknown';
   }
 
   /**

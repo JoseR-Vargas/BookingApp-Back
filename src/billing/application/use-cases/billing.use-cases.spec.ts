@@ -9,7 +9,10 @@ import {
 } from '../../domain/billing.errors';
 import { Subscription } from '../../domain/subscription';
 import { NOW, buildBilling, signedEvent } from '../../billing.testing';
-import { CheckoutRequest } from '../../../payments/domain/gateway.types';
+import {
+  CheckoutRequest,
+  PaymentGatewayError,
+} from '../../../payments/domain/gateway.types';
 import { EnvCheckoutReturn } from '../../infrastructure/config/env-checkout-return';
 import { EnvPlanPrices } from '../../infrastructure/config/env-plan-prices';
 import { StartCheckoutUseCase } from './start-checkout.use-case';
@@ -338,6 +341,41 @@ describe('CancelSubscriptionUseCase / ResumeSubscriptionUseCase', () => {
     expect(b.gateway.calls).toEqual([
       { action: 'cancelAtPeriodEnd', externalPaymentId: 'fake_pay_sur_pro' },
     ]);
+  });
+
+  it('cancel answers that the gateway is unavailable, and changes nothing, when the gateway fails (never a 500)', async () => {
+    const b = buildBilling();
+    jest
+      .spyOn(b.gateway, 'cancelAtPeriodEnd')
+      .mockRejectedValue(new PaymentGatewayError('down'));
+    await b.inBusiness('sur', async () => {
+      await b.subscriptions.save(sub());
+      const result = await b.cancel.execute();
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.kind).toBe('unavailable');
+        expect(result.error.message).toContain('No se cambió nada');
+      }
+      await expect(b.subscriptions.find()).resolves.toMatchObject({
+        cancelAtPeriodEnd: false,
+      });
+    });
+  });
+
+  it('resume answers that the gateway is unavailable, and changes nothing, when the gateway fails', async () => {
+    const b = buildBilling();
+    jest
+      .spyOn(b.gateway, 'resume')
+      .mockRejectedValue(new PaymentGatewayError('cancelled'));
+    await b.inBusiness('sur', async () => {
+      await b.subscriptions.save(sub({ cancelAtPeriodEnd: true }));
+      const result = await b.resume.execute();
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.kind).toBe('unavailable');
+      await expect(b.subscriptions.find()).resolves.toMatchObject({
+        cancelAtPeriodEnd: true,
+      });
+    });
   });
 
   it('cancel twice does not tell the gateway twice', async () => {
