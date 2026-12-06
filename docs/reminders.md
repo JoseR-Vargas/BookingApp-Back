@@ -122,12 +122,15 @@ Nunca se guarda un secreto en claro.
 - `PUT /api/admin/reminders` -> `200` con el mismo cuerpo.
 
   ```json
-  { "enabled": true, "channels": ["email"], "hoursBefore": [12], "template": "Hola {cliente}" }
+  { "enabled": true, "channels": ["email"], "hoursBefore": [12] }
   ```
 
   Los campos que no van se quedan como estaban. `400` con un mensaje en
   español cuando algo no es válido (un canal que no existe, una
-  anticipación que no son horas, una plantilla vacía).
+  anticipación que no son horas).
+
+  **El mensaje es fijo** (el de arriba): el negocio no lo edita. Lo que llegue en `template` se ignora, y el
+  mensaje que se manda es siempre el predeterminado aunque una versión anterior haya guardado otro.
 
 ## La vuelta programada
 

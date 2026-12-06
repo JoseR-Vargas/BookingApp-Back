@@ -1,6 +1,7 @@
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
+import { DEFAULT_REMINDER_TEMPLATE } from '../../../shared/domain/reminders';
 import { AdminKeyGuard } from '../../../auth/admin-key.guard';
 import { ROLES_KEY } from '../../../auth/infrastructure/http/roles.decorator';
 import { configureApp } from '../../../main';
@@ -103,6 +104,7 @@ describe('reminders HTTP (in-memory adapters)', () => {
           enabled: true,
           channels: ['email'],
           hoursBefore: [12],
+          // The message is fixed: whatever is sent as a template is ignored.
           template: 'Hola {cliente}, tu cita es el {fecha} a las {hora}.',
         });
 
@@ -111,7 +113,7 @@ describe('reminders HTTP (in-memory adapters)', () => {
         enabled: true,
         channels: ['email'],
         hoursBefore: [12],
-        template: 'Hola {cliente}, tu cita es el {fecha} a las {hora}.',
+        template: DEFAULT_REMINDER_TEMPLATE,
       });
       expect(b.tenant.settings.channels).toEqual(['email']);
     });

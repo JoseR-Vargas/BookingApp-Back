@@ -21,7 +21,8 @@ export function toReminderSettings(record: TenantRecord): ReminderSettings {
     enabled: reminders.enabled ?? true,
     channels: reminders.channels ?? ['email'],
     hoursBefore: reminders.hoursBefore ?? [...DEFAULT_REMINDER_HOURS_BEFORE],
-    template: reminders.template ?? DEFAULT_REMINDER_TEMPLATE,
+    // The message is fixed (spec 24): what an older version stored as a template is not used.
+    template: DEFAULT_REMINDER_TEMPLATE,
   };
 }
 

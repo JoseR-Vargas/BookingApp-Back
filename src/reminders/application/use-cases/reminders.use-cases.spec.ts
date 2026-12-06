@@ -1,3 +1,4 @@
+import { DEFAULT_REMINDER_TEMPLATE } from '../../../shared/domain/reminders';
 import { buildReminders } from '../../reminders.testing';
 
 describe('SendDueReminders', () => {
@@ -153,6 +154,34 @@ describe('SendDueReminders', () => {
     expect(message.body).toContain('https://app.example.com/cancelar/');
   });
 
+  it('always sends the fixed message, even if a damaged one was stored before the message became fixed', async () => {
+    const r = buildReminders();
+    r.tenant.settings = {
+      ...r.tenant.settings,
+      template:
+        '[Nombre del cliente]Hola [Nombre del cliente][Nombre del cliente]',
+    };
+    await r.store({
+      client: { name: 'Ana', phone: '099123456', email: 'ana@example.com' },
+    });
+
+    await r.sendDue.execute();
+
+    const [message] = r.email.sent;
+    expect(message.body).toBe(
+      DEFAULT_REMINDER_TEMPLATE.replace('{cliente}', 'Ana')
+        .replace('{negocio}', 'Barbería Sur')
+        .replace('{fecha}', 'Miércoles, 25 de marzo de 2026')
+        .replace('{hora}', '10:00')
+        .replace('{profesional}', 'Beto')
+        .replace(
+          '{cancelar}',
+          message.body.slice(message.body.indexOf('https://')),
+        ),
+    );
+    expect(message.body).not.toContain('[');
+  });
+
   it('the link of the reminder cancels that booking and only that one', async () => {
     const r = buildReminders();
     const reminded = await r.store({
@@ -303,7 +332,8 @@ describe('SaveReminderSettings', () => {
       enabled: true,
       channels: ['email'],
       hoursBefore: [12],
-      template: 'Hola {cliente}',
+      // The message is fixed: the one sent is ignored.
+      template: DEFAULT_REMINDER_TEMPLATE,
     });
   });
 

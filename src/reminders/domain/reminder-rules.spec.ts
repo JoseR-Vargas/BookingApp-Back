@@ -236,7 +236,6 @@ describe('the settings of the business', () => {
       enabled: true,
       channels: ['email'],
       hoursBefore: [48, 6],
-      template: 'Hola {cliente}',
     });
 
     expect(merged.ok).toBe(true);
@@ -245,8 +244,30 @@ describe('the settings of the business', () => {
         enabled: true,
         channels: ['email'],
         hoursBefore: [48, 6],
-        template: 'Hola {cliente}',
+        template: defaultReminderSettings().template,
       });
+    }
+  });
+
+  it('never lets the owner change the message: what is sent as a template is ignored (the message is fixed)', () => {
+    for (const template of [
+      'Hola {cliente}',
+      '   ',
+      42,
+      null,
+      'x'.repeat(5000),
+    ]) {
+      const merged = mergeReminderSettings(
+        {
+          ...defaultReminderSettings(),
+          template: 'dañado [Nombre del cliente]',
+        },
+        { template },
+      );
+      expect(merged.ok).toBe(true);
+      if (merged.ok) {
+        expect(merged.value.template).toBe(defaultReminderSettings().template);
+      }
     }
   });
 
@@ -265,14 +286,6 @@ describe('the settings of the business', () => {
   it('refuses an anticipation that is not a number of hours', () => {
     const merged = mergeReminderSettings(defaultReminderSettings(), {
       hoursBefore: [0],
-    });
-
-    expect(merged.ok).toBe(false);
-  });
-
-  it('refuses an empty template', () => {
-    const merged = mergeReminderSettings(defaultReminderSettings(), {
-      template: '   ',
     });
 
     expect(merged.ok).toBe(false);

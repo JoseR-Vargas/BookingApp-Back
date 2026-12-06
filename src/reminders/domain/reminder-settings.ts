@@ -4,15 +4,13 @@
 // out. The Spanish messages are the ones the panel shows.
 
 import {
+  DEFAULT_REMINDER_TEMPLATE,
   REMINDER_CHANNELS,
   ReminderChannel,
   ReminderSettings,
 } from '../../shared/domain/reminders';
 import { Result, err, ok } from '../../shared/domain/result';
 import { InvalidReminderSettings } from './reminder.errors';
-
-/** The longest text a business may save. */
-export const MAX_REMINDER_TEMPLATE_LENGTH = 1000;
 
 /** The farthest anticipation a business may ask for (30 days). */
 export const MAX_REMINDER_HOURS_BEFORE = 24 * 30;
@@ -45,14 +43,13 @@ export function mergeReminderSettings(
   if (!channels.ok) return channels;
   const hoursBefore = readHoursBefore(sent.hoursBefore, current.hoursBefore);
   if (!hoursBefore.ok) return hoursBefore;
-  const template = readTemplate(sent.template, current.template);
-  if (!template.ok) return template;
 
   return ok({
     enabled: enabled.value,
     channels: channels.value,
     hoursBefore: hoursBefore.value,
-    template: template.value,
+    // The message is fixed (spec 24): the owner cannot change it, so whatever is sent as a template is ignored.
+    template: DEFAULT_REMINDER_TEMPLATE,
   });
 }
 
@@ -130,28 +127,6 @@ function readHoursBefore(
     }
   }
   return ok(hours);
-}
-
-function readTemplate(
-  value: unknown,
-  current: string,
-): Result<string, InvalidReminderSettings> {
-  if (value === undefined) return ok(current);
-  if (typeof value !== 'string' || value.trim() === '') {
-    return err(
-      new InvalidReminderSettings(
-        'La plantilla del recordatorio no puede estar vacía.',
-      ),
-    );
-  }
-  if (value.length > MAX_REMINDER_TEMPLATE_LENGTH) {
-    return err(
-      new InvalidReminderSettings(
-        `La plantilla del recordatorio no puede pasar de ${MAX_REMINDER_TEMPLATE_LENGTH} caracteres.`,
-      ),
-    );
-  }
-  return ok(value);
 }
 
 /** The settings of a business that never saved any. */
