@@ -290,4 +290,29 @@ describe('The trial with a card (integration)', () => {
     forget();
     await http().get('/api/catalog').set('X-Tenant', 'siete').expect(200);
   });
+
+  it('the dashboard of a business that still waits for its plan reads its bookings; the public cannot book', async () => {
+    const res = await signUp('ocho@empresa.com', 'ocho');
+    const as = { 'X-Tenant': 'ocho', Cookie: cookieOf(res) };
+    await http().get('/api/catalog').set('X-Tenant', 'ocho').expect(404);
+
+    // The dashboard: the list, the statistics and the poll answer (they were 404 and showed three error toasts).
+    await http().get('/api/bookings').set(as).expect(200);
+    await http().get('/api/bookings/statistics').set(as).expect(200);
+    await http().get('/api/bookings/ids').set(as).expect(200);
+    // Guarded like the rest of the panel: no session, no data.
+    expect(
+      (await http().get('/api/bookings').set('X-Tenant', 'ocho')).status,
+    ).toBe(401);
+    // The public stays out.
+    await http()
+      .post('/api/bookings')
+      .set('X-Tenant', 'ocho')
+      .send({})
+      .expect(404);
+    await http()
+      .get('/api/bookings/cancel/some-token')
+      .set('X-Tenant', 'ocho')
+      .expect(404);
+  });
 });

@@ -271,3 +271,10 @@ the payment gateway. The owner of the system grants another one from the panel (
 is logged. A new subscription (a new gateway id) starts again with one; another charge of the same one keeps the
 count. Subscriptions stored before the limit count as having one.
 
+### What a business with no access still answers
+
+A business that does not answer (expired, unverified, or waiting for its plan) answers `404 Negocio no encontrado` to
+the public. Its owner keeps the panel: `/api/admin/*` and the routes of the bookings that the dashboard uses
+(`GET /api/bookings`, `/statistics`, `/ids`, and `GET`/`PATCH`/`DELETE /api/bookings/:id`), all guarded by the session
+of the panel. Booking, asking the availability and cancelling with a token stay closed to the public.
+
