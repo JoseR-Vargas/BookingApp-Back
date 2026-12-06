@@ -1,5 +1,6 @@
 import {
   InvalidSubscriptionTransition,
+  ResumeLimitReached,
   SubscriptionNotFound,
 } from './billing.errors';
 import { Subscription } from './subscription';
@@ -50,6 +51,7 @@ describe('subscription state machine', () => {
         currentPeriodEnd: END,
         cancelAtPeriodEnd: false,
         externalPaymentId: 'pay_1',
+        resumesLeft: 1,
         createdAt: NOW,
         updatedAt: NOW,
       });
@@ -206,6 +208,84 @@ describe('subscription state machine', () => {
     it('without a subscription: not found', () => {
       const r = requestCancellation(null, NOW);
       expect(!r.ok && r.error).toBeInstanceOf(SubscriptionNotFound);
+    });
+  });
+
+  describe('the limit of resumes (spec 36)', () => {
+    const pending = (over: Partial<Subscription> = {}) =>
+      sub({ cancelAtPeriodEnd: true, ...over });
+
+    it('a subscription is born with one resume, and resuming spends it', () => {
+      const created = value(
+        activate(
+          null,
+          { planId: 'pro', currentPeriodEnd: END, externalPaymentId: 'pay_1' },
+          NOW,
+        ),
+      );
+      expect(created.resumesLeft).toBe(1);
+      const resumed = value(
+        resumeSubscription(pending({ resumesLeft: 1 }), NOW),
+      );
+      expect(resumed.resumesLeft).toBe(0);
+    });
+
+    it('a stored subscription with no count has the one resume of everybody', () => {
+      const resumed = value(resumeSubscription(pending(), NOW));
+      expect(resumed.resumesLeft).toBe(0);
+    });
+
+    it('refuses to resume once the resume was spent, telling the owner to contact the administrator', () => {
+      const r = resumeSubscription(pending({ resumesLeft: 0 }), NOW);
+      expect(!r.ok && r.error).toBeInstanceOf(ResumeLimitReached);
+      expect(!r.ok && r.error.message).toBe(
+        'Ya usaste tu reanudación. Si quieres seguir, contacta al administrador.',
+      );
+      expect(!r.ok && r.error.kind).toBe('forbidden');
+    });
+
+    it('cancelling is always allowed, even with no resume left (it protects the wallet of the customer)', () => {
+      const r = requestCancellation(sub({ resumesLeft: 0 }), NOW);
+      expect(r.ok).toBe(true);
+    });
+
+    it('a new charge of the same subscription keeps the count, a new subscription starts again', () => {
+      const same = value(
+        activate(
+          sub({ resumesLeft: 0, externalPaymentId: 'pay_1' }),
+          {
+            planId: 'pro',
+            currentPeriodEnd: LATER,
+            externalPaymentId: 'pay_1',
+          },
+          NOW,
+        ),
+      );
+      expect(same.resumesLeft).toBe(0);
+      const other = value(
+        activate(
+          sub({ resumesLeft: 0, externalPaymentId: 'pay_1' }),
+          {
+            planId: 'pro',
+            currentPeriodEnd: LATER,
+            externalPaymentId: 'pay_2',
+          },
+          NOW,
+        ),
+      );
+      expect(other.resumesLeft).toBe(1);
+      const trial = value(
+        startTrialing(
+          sub({ status: 'canceled', resumesLeft: 0 }),
+          {
+            planId: 'pro',
+            currentPeriodEnd: LATER,
+            externalPaymentId: 'pay_3',
+          },
+          NOW,
+        ),
+      );
+      expect(trial.resumesLeft).toBe(1);
     });
   });
 

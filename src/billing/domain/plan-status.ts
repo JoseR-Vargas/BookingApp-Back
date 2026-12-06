@@ -3,7 +3,11 @@
 // limits and what the business has used (spec 23).
 import { PlanLimits, planById, PlanId } from './plans';
 import { effectiveStatus } from './subscription.rules';
-import { Subscription, SubscriptionStatus } from './subscription';
+import {
+  Subscription,
+  SubscriptionStatus,
+  resumesLeftOf,
+} from './subscription';
 
 /** How much of each limited thing the business uses. */
 export interface PlanUsage {
@@ -19,6 +23,8 @@ export interface PlanStatus {
   status: SubscriptionStatus;
   currentPeriodEnd: Date;
   cancelAtPeriodEnd: boolean;
+  /** How many times the owner can still undo a cancellation (spec 36). */
+  resumesLeft: number;
   /** The gateway holds a payment method and charges it: it renews (or ends the trial) by itself (spec 35). */
   autoRenew: boolean;
   limits: PlanLimits;
@@ -35,6 +41,7 @@ export function planStatusOf(
     status: effectiveStatus(subscription, now),
     currentPeriodEnd: subscription.currentPeriodEnd,
     cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+    resumesLeft: resumesLeftOf(subscription),
     autoRenew: subscription.externalPaymentId !== null,
     limits: planById(subscription.planId).limits,
     usage,

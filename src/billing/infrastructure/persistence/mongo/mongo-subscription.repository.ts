@@ -5,7 +5,7 @@ import {
   SubscriptionReader,
   SubscriptionWriter,
 } from '../../../application/ports/subscription.repository';
-import { Subscription } from '../../../domain/subscription';
+import { DEFAULT_RESUMES, Subscription } from '../../../domain/subscription';
 import { SubscriptionRecord } from './subscription.entity';
 
 /** Reads and writes `subscriptions` (scoped by business: the plugin adds `tenantId`). */
@@ -45,6 +45,7 @@ export const toSubscription = (record: SubscriptionRecord): Subscription => ({
   currentPeriodEnd: record.currentPeriodEnd,
   cancelAtPeriodEnd: record.cancelAtPeriodEnd,
   externalPaymentId: record.externalPaymentId ?? null,
+  resumesLeft: record.resumesLeft ?? DEFAULT_RESUMES,
   createdAt: record.createdAt,
   updatedAt: record.updatedAt,
 });

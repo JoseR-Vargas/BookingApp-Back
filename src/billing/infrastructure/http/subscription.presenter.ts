@@ -9,6 +9,8 @@ export interface PublicPlan {
   status: SubscriptionStatus;
   currentPeriodEnd: string;
   cancelAtPeriodEnd: boolean;
+  /** How many times the owner can still undo a cancellation (spec 36); 0 = contact the administrator. */
+  resumesLeft: number;
   /** The gateway charges by itself (spec 35). */
   autoRenew: boolean;
   limits: PlanLimits;
@@ -24,6 +26,7 @@ export const toPublicPlan = (plan: PlanStatus): PublicPlan => ({
   status: plan.status,
   currentPeriodEnd: plan.currentPeriodEnd.toISOString(),
   cancelAtPeriodEnd: plan.cancelAtPeriodEnd,
+  resumesLeft: plan.resumesLeft,
   autoRenew: plan.autoRenew,
   limits: plan.limits,
   usage: plan.usage,

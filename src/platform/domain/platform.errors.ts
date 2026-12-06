@@ -15,6 +15,13 @@ export class PlatformBusinessNotFound extends DomainError {
   }
 }
 
+/** The business has no subscription: there is nothing to give a resume to. */
+export class BusinessHasNoSubscription extends DomainError {
+  constructor() {
+    super('conflict', 'Este negocio no tiene una suscripción.');
+  }
+}
+
 /** The business that answers when the request names none cannot be deleted. */
 export class DefaultBusinessCannotBeDeleted extends DomainError {
   constructor() {

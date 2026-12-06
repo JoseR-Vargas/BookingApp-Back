@@ -9,6 +9,7 @@ const statusOf = (planId: PlanId): PlanStatus => ({
   status: 'active',
   currentPeriodEnd: new Date('2026-12-25T10:00:00Z'),
   cancelAtPeriodEnd: false,
+  resumesLeft: 1,
   autoRenew: false,
   limits: {
     professionals: 1,

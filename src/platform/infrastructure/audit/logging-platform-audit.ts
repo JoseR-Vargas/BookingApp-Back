@@ -28,6 +28,8 @@ export class LoggingPlatformAudit implements PlatformAudit {
         }`;
       case 'extend-trial':
         return `Prueba del negocio ${entry.businessId} extendida: ${entry.detail}.`;
+      case 'allow-resume':
+        return `Negocio ${entry.businessId}: el dueño del sistema permitió reanudar una cancelación más (${entry.detail}).`;
       case 'change-plan':
         return `Cambio manual de plan del negocio ${entry.businessId}: de ${
           entry.from ?? 'ninguno'

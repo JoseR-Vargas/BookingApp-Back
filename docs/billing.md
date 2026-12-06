@@ -261,3 +261,13 @@ calls it by itself when the business still waits for its plan, and the plan tab 
 "Ya pagué: verificar mi pago". A notice about something Mercado Pago does not know (HTTP 404) is
 acknowledged with 200 and ignored; any other failure of Mercado Pago still answers an error so it retries.
 
+### Limit of resumes (spec 36)
+
+An owner can cancel as many times as needed (cancelling protects the customer from a charge and is never
+blocked), but can **undo a cancellation only once** per subscription (`resumesLeft`, born at 1). The second
+resume answers 403 "Ya usaste tu reanudación. Si quieres seguir, contacta al administrador." and never reaches
+the payment gateway. The owner of the system grants another one from the panel (`POST
+/api/platform/tenants/:id/resume`, the button "Permitir reanudar otra vez"): it adds one to what was left and
+is logged. A new subscription (a new gateway id) starts again with one; another charge of the same one keeps the
+count. Subscriptions stored before the limit count as having one.
+

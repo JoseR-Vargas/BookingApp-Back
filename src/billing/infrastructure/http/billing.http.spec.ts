@@ -183,6 +183,22 @@ describe('billing HTTP (in-memory adapters)', () => {
     });
   });
 
+  describe('the limit of resumes (spec 36)', () => {
+    it('answers 403 with what to do the second time the owner resumes, and the plan shows 0 left', async () => {
+      await pay(succeeded());
+      await http().post('/api/admin/subscription/cancel').expect(200);
+      const first = await http().post('/api/admin/subscription/resume');
+      expect(first.status).toBe(200);
+      expect(first.body).toMatchObject({ subscription: { resumesLeft: 0 } });
+      await http().post('/api/admin/subscription/cancel').expect(200);
+      const second = await http().post('/api/admin/subscription/resume');
+      expect(second.status).toBe(403);
+      expect((second.body as { message: string }).message).toBe(
+        'Ya usaste tu reanudación. Si quieres seguir, contacta al administrador.',
+      );
+    });
+  });
+
   describe('the flow: pay, cancel, resume', () => {
     it('after the signed webhook the subscription is active; cancel and resume change cancelAtPeriodEnd', async () => {
       const paid = await pay(succeeded());
@@ -195,6 +211,7 @@ describe('billing HTTP (in-memory adapters)', () => {
         status: 'active',
         currentPeriodEnd: '2026-12-25T10:00:00.000Z',
         cancelAtPeriodEnd: false,
+        resumesLeft: 1,
         autoRenew: true,
         limits: {
           professionals: 12,

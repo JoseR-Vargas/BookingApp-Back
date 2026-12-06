@@ -29,6 +29,10 @@ export class SubscriptionRecord {
   @Prop({ type: String, required: false, default: null })
   externalPaymentId: string | null;
 
+  /** How many times the owner can still undo a cancellation (spec 36); absent in older documents. */
+  @Prop({ type: Number, required: false, min: 0 })
+  resumesLeft?: number;
+
   @Prop({ type: Date, required: true })
   createdAt: Date;
 

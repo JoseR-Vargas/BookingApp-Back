@@ -54,6 +54,16 @@ export class ForeignSubscription extends DomainError {
   }
 }
 
+/** The owner already used the resume of this subscription: only the administrator can give another one (spec 36). */
+export class ResumeLimitReached extends DomainError {
+  constructor() {
+    super(
+      'forbidden',
+      'Ya usaste tu reanudación. Si quieres seguir, contacta al administrador.',
+    );
+  }
+}
+
 /** The gateway did not do what the owner asked (stop or resume the charging): nothing changed here either. */
 export class SubscriptionNotUpdated extends DomainError {
   constructor() {

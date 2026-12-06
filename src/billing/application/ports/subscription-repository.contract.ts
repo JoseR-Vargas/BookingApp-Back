@@ -18,6 +18,7 @@ const subscription = (over: Partial<Subscription> = {}): Subscription => ({
   status: 'active',
   currentPeriodEnd: new Date('2026-12-25T10:00:00.000Z'),
   cancelAtPeriodEnd: false,
+  resumesLeft: 1,
   externalPaymentId: 'pay_1',
   createdAt: CREATED,
   updatedAt: CREATED,
@@ -49,6 +50,13 @@ export function describeSubscriptionRepositoryContract(
       await repo.writer.save(subscription({ externalPaymentId: null }));
       await expect(repo.reader.find()).resolves.toMatchObject({
         externalPaymentId: null,
+      });
+    });
+
+    it('keeps the resumes the owner has left (spec 36)', async () => {
+      await repo.writer.save(subscription({ resumesLeft: 0 }));
+      await expect(repo.reader.find()).resolves.toMatchObject({
+        resumesLeft: 0,
       });
     });
 

@@ -66,6 +66,7 @@ describe('GetSubscriptionStatusUseCase', () => {
         status: 'active',
         currentPeriodEnd: END,
         cancelAtPeriodEnd: true,
+        resumesLeft: 1,
         autoRenew: true,
         limits: {
           professionals: 12,
@@ -190,6 +191,7 @@ describe('HandlePaymentWebhookUseCase', () => {
       currentPeriodEnd: new Date(periodEnd),
       cancelAtPeriodEnd: false,
       externalPaymentId: 'fake_pay_sur_pro',
+      resumesLeft: 1,
       createdAt: NOW,
       updatedAt: NOW,
     });
@@ -376,6 +378,33 @@ describe('CancelSubscriptionUseCase / ResumeSubscriptionUseCase', () => {
         cancelAtPeriodEnd: true,
       });
     });
+  });
+
+  it('the owner can undo one cancellation, not a second one: the second resume is refused and never reaches the gateway (spec 36)', async () => {
+    const b = buildBilling();
+    await b.inBusiness('sur', async () => {
+      await b.subscriptions.save(sub());
+      ok(await b.cancel.execute());
+      ok(await b.resume.execute());
+      ok(await b.cancel.execute()); // cancelling is always allowed
+      const second = await b.resume.execute();
+      expect(second.ok).toBe(false);
+      if (!second.ok) {
+        expect(second.error.kind).toBe('forbidden');
+        expect(second.error.message).toBe(
+          'Ya usaste tu reanudación. Si quieres seguir, contacta al administrador.',
+        );
+      }
+      await expect(b.subscriptions.find()).resolves.toMatchObject({
+        cancelAtPeriodEnd: true,
+        resumesLeft: 0,
+      });
+    });
+    expect(b.gateway.calls.map((c) => c.action)).toEqual([
+      'cancelAtPeriodEnd',
+      'resume',
+      'cancelAtPeriodEnd',
+    ]);
   });
 
   it('cancel twice does not tell the gateway twice', async () => {

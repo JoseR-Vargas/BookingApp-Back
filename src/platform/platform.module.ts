@@ -17,6 +17,7 @@ import { PLATFORM_CREDENTIALS } from './application/ports/platform-credentials.p
 import { PLATFORM_METRICS_CACHE } from './application/ports/platform-metrics-cache.port';
 import { PLATFORM_USAGE_READER } from './application/ports/platform-usage.port';
 import { PlatformBusinessReader } from './application/platform-business-reader';
+import { AllowResumeUseCase } from './application/use-cases/allow-resume.use-case';
 import { ChangePlanUseCase } from './application/use-cases/change-plan.use-case';
 import { DeleteBusinessUseCase } from './application/use-cases/delete-business.use-case';
 import { ExtendTrialUseCase } from './application/use-cases/extend-trial.use-case';
@@ -89,6 +90,7 @@ export function platformMetricsCacheTtlMs(
     ReactivateBusinessUseCase,
     ExtendTrialUseCase,
     ChangePlanUseCase,
+    AllowResumeUseCase,
     DeleteBusinessUseCase,
   ],
   exports: [PlatformBusinessReader],

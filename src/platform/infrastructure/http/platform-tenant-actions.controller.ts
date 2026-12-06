@@ -12,6 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { respond } from '../../../shared/infrastructure/http/respond';
+import { AllowResumeUseCase } from '../../application/use-cases/allow-resume.use-case';
 import { ChangePlanUseCase } from '../../application/use-cases/change-plan.use-case';
 import { DeleteBusinessUseCase } from '../../application/use-cases/delete-business.use-case';
 import { ExtendTrialUseCase } from '../../application/use-cases/extend-trial.use-case';
@@ -28,6 +29,7 @@ export class PlatformTenantActionsController {
     private readonly reactivate: ReactivateBusinessUseCase,
     private readonly extendTrial: ExtendTrialUseCase,
     private readonly changePlan: ChangePlanUseCase,
+    private readonly allowResume: AllowResumeUseCase,
     private readonly deleteBusiness: DeleteBusinessUseCase,
   ) {}
 
@@ -64,6 +66,17 @@ export class PlatformTenantActionsController {
       business: toBusinessJson(
         respond(await this.extendTrial.execute(id, body?.days)),
       ),
+    };
+  }
+
+  /** Lets the business undo one more cancellation (spec 36): its owner used the resume and asked for another. */
+  @Post(':id/resume')
+  @HttpCode(200)
+  async allowResumeOfBusiness(
+    @Param('id') id: string,
+  ): Promise<{ business: PlatformBusinessJson }> {
+    return {
+      business: toBusinessJson(respond(await this.allowResume.execute(id))),
     };
   }
 

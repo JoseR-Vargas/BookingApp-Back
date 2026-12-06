@@ -7,6 +7,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import { DEFAULT_RESUMES } from '../../../domain/subscription';
 import { unscoped } from '../../../../shared/infrastructure/tenancy/unscoped';
 import {
   ManualPlanChange,
@@ -28,6 +29,26 @@ export class MongoSubscriptionAdministrator
     @InjectModel(SubscriptionRecord.name)
     private readonly model: Model<SubscriptionRecord>,
   ) {}
+
+  async grantResume(tenantId: string): Promise<number | null> {
+    const tenant = new Types.ObjectId(tenantId);
+    const existing = await unscoped(
+      'the permission to resume of a business',
+      () =>
+        this.model
+          .findOne({ tenantId: tenant })
+          .lean<SubscriptionRecord | null>()
+          .exec(),
+    );
+    if (!existing) return null;
+    const left = (existing.resumesLeft ?? DEFAULT_RESUMES) + 1;
+    await unscoped('the permission to resume of a business', () =>
+      this.model
+        .updateOne({ tenantId: tenant }, { $set: { resumesLeft: left } })
+        .exec(),
+    );
+    return left;
+  }
 
   /**
    * The plan of the business changes and its subscription becomes active
