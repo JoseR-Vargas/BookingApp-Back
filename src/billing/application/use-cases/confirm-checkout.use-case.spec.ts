@@ -97,7 +97,7 @@ describe('ConfirmCheckoutUseCase (spec 35)', () => {
     },
   );
 
-  it.each([[''], [undefined], [42], ['a b'], ['x'.repeat(200)]])(
+  it.each([[''], [42], ['a b'], ['x'.repeat(200)]])(
     'refuses %j as the id of a subscription, without asking the gateway',
     async (id) => {
       const { b, confirm } = build();
@@ -117,6 +117,32 @@ describe('ConfirmCheckoutUseCase (spec 35)', () => {
     const result = await b.inBusiness('sur', () => confirm.execute('pre_1'));
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.kind).toBe('unavailable');
+    await expect(
+      b.inBusiness('sur', () => b.subscriptions.find()),
+    ).resolves.toBeNull();
+  });
+
+  it('finds the subscription of the business by itself when the owner brings no id', async () => {
+    const { b, confirm } = build();
+    b.gateway.states.set('pre_1', state());
+    const result = await b.inBusiness('sur', () => confirm.execute(undefined));
+    expect(result).toEqual({ ok: true, value: { confirmed: true } });
+    await expect(
+      b.inBusiness('sur', () => b.subscriptions.find()),
+    ).resolves.toMatchObject({
+      status: 'trialing',
+      externalPaymentId: 'pre_1',
+    });
+  });
+
+  it('says it is not confirmed when the gateway has no subscription of the business', async () => {
+    const { b, confirm } = build();
+    b.gateway.states.set(
+      'pre_1',
+      state({ metadata: { tenant: 'norte', plan: 'pro' } }),
+    );
+    const result = await b.inBusiness('sur', () => confirm.execute(undefined));
+    expect(result).toEqual({ ok: true, value: { confirmed: false } });
     await expect(
       b.inBusiness('sur', () => b.subscriptions.find()),
     ).resolves.toBeNull();
