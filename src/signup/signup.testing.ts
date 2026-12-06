@@ -109,6 +109,9 @@ export class TrialEmails implements TrialEmailRegistry {
     this.claimed.delete(canonical);
     return Promise.resolve();
   }
+  has(canonical: string) {
+    return Promise.resolve(this.claimed.has(canonical));
+  }
 }
 
 /** The links of confirmation, in memory. */

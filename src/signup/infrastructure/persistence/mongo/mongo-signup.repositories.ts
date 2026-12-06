@@ -35,6 +35,10 @@ export class MongoTrialEmailRegistry implements TrialEmailRegistry {
   async release(canonicalEmail: string): Promise<void> {
     await this.model.deleteOne({ canonicalEmail }).exec();
   }
+
+  async has(canonicalEmail: string): Promise<boolean> {
+    return (await this.model.exists({ canonicalEmail })) !== null;
+  }
 }
 
 /** The links of confirmation (`email_verifications`, TTL on `expiresAt`). */

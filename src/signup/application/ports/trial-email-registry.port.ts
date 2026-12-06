@@ -7,6 +7,8 @@ export interface TrialEmailRegistry {
   claim(canonicalEmail: string, tenantSlug: string): Promise<boolean>;
   /** Gives it back: the signup that took it failed before a business existed. */
   release(canonicalEmail: string): Promise<void>;
+  /** Whether the mailbox is taken (for the owner of the system to read before freeing it). */
+  has(canonicalEmail: string): Promise<boolean>;
 }
 
 export const TRIAL_EMAIL_REGISTRY = Symbol('TRIAL_EMAIL_REGISTRY');

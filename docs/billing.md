@@ -223,5 +223,21 @@ nothing is charged for 21 days and Mercado Pago charges the first period by itse
 - One business per mailbox (the registry of the spec 34) and throwaway mailboxes are still refused.
 - `SIGNUP_TRIAL=email` is the trial with no card of the specs 33 and 34; `off` is for development and tests.
 
-In the sandbox the payer must be a test user: sign up with the email of the test buyer
-(`test_user_<digits>@testuser.com`).
+**The payer can use any account of Mercado Pago** (found in production, 2026-12): a subscription created
+with `POST /preapproval` is tied to the `payer_email` we send, and Mercado Pago rejects a payer who
+logs in with another email. So the checkout creates a **plan** (`POST /preapproval_plan`, with the
+`free_trial` and our `external_reference`) and sends the owner to its `init_point`. The subscription
+made from the plan has no reference of its own and points to the plan (`preapproval_plan_id`), so the
+notices find the business by reading the plan. The owner still cannot pay with the account that
+collects (Mercado Pago refuses a payment to oneself).
+
+### Giving a mailbox its trial back (testing)
+
+The registry is closed on purpose. The owner of the system, with access to the server, can free one:
+
+```bash
+npm run trial-email:release -- --email someone@gmail.com
+```
+
+It uses the `MONGO_URI` of the `.env` (production if that is where it points). The mailbox is compared in
+its canonical form, so any spelling of it works. A customer has no way to do this.
