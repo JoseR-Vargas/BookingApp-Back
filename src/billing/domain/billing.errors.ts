@@ -54,6 +54,16 @@ export class ForeignSubscription extends DomainError {
   }
 }
 
+/** The gateway did not do what the owner asked (stop or resume the charging): nothing changed here either. */
+export class SubscriptionNotUpdated extends DomainError {
+  constructor() {
+    super(
+      'unavailable',
+      'No pudimos actualizar tu suscripción en Mercado Pago. No se cambió nada: inténtalo de nuevo en un momento. Si el problema sigue, puedes cancelarla desde tu cuenta de Mercado Pago, en Suscripciones.',
+    );
+  }
+}
+
 /** The gateway could not be asked right now: the owner can try again in a moment. */
 export class GatewayUnavailable extends DomainError {
   constructor() {

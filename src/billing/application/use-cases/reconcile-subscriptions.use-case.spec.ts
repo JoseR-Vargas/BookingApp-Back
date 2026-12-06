@@ -178,4 +178,48 @@ describe('ReconcileSubscriptionsUseCase (spec 31)', () => {
     expect((await reconcile.execute()).checked).toBe(25);
     expect(asked[0]).toBe('fake_pay_t29_pro');
   });
+
+  describe('a cancellation the gateway does not know (spec 35)', () => {
+    const pending = (over: Partial<Subscription> = {}) =>
+      sub({
+        cancelAtPeriodEnd: true,
+        currentPeriodEnd: new Date(NOW.getTime() + 20 * DAY),
+        ...over,
+      });
+
+    it('asks the gateway again to stop charging when we said cancelled and it still charges', async () => {
+      const { b, reconcile } = setup([
+        { tenantId: 'id-sur', subscription: pending() },
+      ]);
+      await b.inBusiness('sur', () => b.subscriptions.save(pending()));
+      b.gateway.states.set('fake_pay_sur_pro', state());
+      const report = await reconcile.execute();
+      expect(b.gateway.calls).toEqual([
+        { action: 'cancelAtPeriodEnd', externalPaymentId: 'fake_pay_sur_pro' },
+      ]);
+      expect(report).toMatchObject({ failed: 0, changed: 1 });
+    });
+
+    it('leaves it alone when the gateway already stopped charging', async () => {
+      const { b, reconcile } = setup([
+        { tenantId: 'id-sur', subscription: pending() },
+      ]);
+      b.gateway.states.set('fake_pay_sur_pro', state({ status: 'paused' }));
+      const report = await reconcile.execute();
+      expect(b.gateway.calls).toEqual([]);
+      expect(report.changed).toBe(0);
+    });
+
+    it('reports it when the gateway cannot be asked, and goes on', async () => {
+      const { b, reconcile } = setup([
+        { tenantId: 'id-sur', subscription: pending() },
+      ]);
+      b.gateway.states.set('fake_pay_sur_pro', state());
+      jest
+        .spyOn(b.gateway, 'cancelAtPeriodEnd')
+        .mockRejectedValue(new PaymentGatewayError('down'));
+      const report = await reconcile.execute();
+      expect(report.failed).toBe(1);
+    });
+  });
 });

@@ -18,7 +18,13 @@ const NOW = Date.parse('2026-11-28T12:00:00.000Z');
 /** Mercado Pago, pretended: answers by `METHOD /path`, and remembers what it was asked. */
 class FakeMercadoPago implements HttpPort {
   requests: HttpRequest[] = [];
-  answers = new Map<string, HttpResponse>();
+  answers = new Map<string, HttpResponse | HttpResponse[]>();
+
+  /** The answers of a call, one after the other. */
+  then(key: string, ...answers: HttpResponse[]): this {
+    this.answers.set(key, answers);
+    return this;
+  }
 
   on(key: string, status: number, body: unknown): this {
     this.answers.set(key, { status, body });
@@ -30,7 +36,13 @@ class FakeMercadoPago implements HttpPort {
     const path = request.url
       .replace('https://api.mercadopago.com', '')
       .split('?')[0];
-    const answer = this.answers.get(`${request.method} ${path}`);
+    const found = this.answers.get(`${request.method} ${path}`);
+    // A list answers in order and keeps the last one: Mercado Pago changing between two calls.
+    const answer = Array.isArray(found)
+      ? found.length > 1
+        ? found.shift()
+        : found[0]
+      : found;
     return Promise.resolve(answer ?? { status: 404, body: { message: 'x' } });
   }
 }
@@ -79,7 +91,15 @@ describePaymentGatewayContract('MercadoPagoGateway', () => {
       external_reference: REFERENCE,
       next_payment_date: '2026-12-28T12:00:00.000Z',
     })
-    .on('PUT /preapproval/pay_1', 200, {});
+    .on('PUT /preapproval/pay_1', 200, {})
+    // stop (read, read back), then resume (read, read back)
+    .then(
+      'GET /preapproval/pay_1',
+      ...['authorized', 'paused', 'paused', 'authorized'].map((status) => ({
+        status: 200,
+        body: { id: 'pay_1', status },
+      })),
+    );
   return {
     gateway: build(mp).gateway,
     successWebhook: () => webhookFor('subscription_preapproval', 'pre_1'),
@@ -416,28 +436,96 @@ describe('MercadoPagoGateway', () => {
     });
   });
 
-  describe('cancelAtPeriodEnd and resume', () => {
-    it('pause and authorize the subscription', async () => {
+  describe('cancelAtPeriodEnd and resume (spec 35: verified, never trusted)', () => {
+    const state = (status: string) => ({
+      status: 200,
+      body: { id: 'pre_1', status },
+    });
+    const calls = (mp: FakeMercadoPago) =>
+      mp.requests.map((r) => [
+        r.method,
+        r.url.replace('https://api.mercadopago.com', ''),
+        r.body,
+      ]);
+
+    it('pauses the subscription and reads it back to be sure it stopped charging', async () => {
       const { mp, gateway } = build();
+      mp.then('GET /preapproval/pre_1', state('authorized'), state('paused'));
       mp.on('PUT /preapproval/pre_1', 200, {});
       await gateway.cancelAtPeriodEnd('pre_1');
-      await gateway.resume('pre_1');
-      expect(
-        mp.requests.map((r) => [
-          r.method,
-          r.url.replace('https://api.mercadopago.com', ''),
-          r.body,
-        ]),
-      ).toEqual([
+      expect(calls(mp)).toEqual([
+        ['GET', '/preapproval/pre_1', undefined],
         ['PUT', '/preapproval/pre_1', { status: 'paused' }],
-        ['PUT', '/preapproval/pre_1', { status: 'authorized' }],
+        ['GET', '/preapproval/pre_1', undefined],
       ]);
     });
 
-    it('fail when Mercado Pago refuses', async () => {
+    it.each(['paused', 'cancelled'])(
+      'does nothing when it is already %s (a second click must not fail)',
+      async (status) => {
+        const { mp, gateway } = build();
+        mp.on('GET /preapproval/pre_1', 200, { id: 'pre_1', status });
+        await gateway.cancelAtPeriodEnd('pre_1');
+        expect(mp.requests.map((r) => r.method)).toEqual(['GET']);
+      },
+    );
+
+    it('fails when Mercado Pago says yes but the subscription is still charging', async () => {
       const { mp, gateway } = build();
+      mp.on('GET /preapproval/pre_1', 200, {
+        id: 'pre_1',
+        status: 'authorized',
+      });
+      mp.on('PUT /preapproval/pre_1', 200, {});
+      await expect(gateway.cancelAtPeriodEnd('pre_1')).rejects.toBeInstanceOf(
+        PaymentGatewayError,
+      );
+    });
+
+    it('fails when Mercado Pago refuses', async () => {
+      const { mp, gateway } = build();
+      mp.on('GET /preapproval/pre_1', 200, {
+        id: 'pre_1',
+        status: 'authorized',
+      });
       mp.on('PUT /preapproval/pre_1', 400, {});
       await expect(gateway.cancelAtPeriodEnd('pre_1')).rejects.toBeInstanceOf(
+        PaymentGatewayError,
+      );
+    });
+
+    it('authorizes a paused subscription again and reads it back', async () => {
+      const { mp, gateway } = build();
+      mp.then('GET /preapproval/pre_1', state('paused'), state('authorized'));
+      mp.on('PUT /preapproval/pre_1', 200, {});
+      await gateway.resume('pre_1');
+      expect(calls(mp)[1]).toEqual([
+        'PUT',
+        '/preapproval/pre_1',
+        { status: 'authorized' },
+      ]);
+    });
+
+    it('does nothing when it already charges', async () => {
+      const { mp, gateway } = build();
+      mp.on('GET /preapproval/pre_1', 200, {
+        id: 'pre_1',
+        status: 'authorized',
+      });
+      await gateway.resume('pre_1');
+      expect(mp.requests.map((r) => r.method)).toEqual(['GET']);
+    });
+
+    it('cannot resume a cancelled subscription (Mercado Pago does not allow it) and says so', async () => {
+      const { mp, gateway } = build();
+      mp.on('GET /preapproval/pre_1', 200, {
+        id: 'pre_1',
+        status: 'cancelled',
+      });
+      mp.on('PUT /preapproval/pre_1', 400, {
+        message: 'Invalid transition from cancelled to authorized',
+      });
+      await expect(gateway.resume('pre_1')).rejects.toBeInstanceOf(
         PaymentGatewayError,
       );
     });

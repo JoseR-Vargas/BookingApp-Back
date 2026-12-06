@@ -13,6 +13,7 @@ import { buildBilling, signedEvent } from '../../billing.testing';
 import { signFakeWebhook } from '../../../payments/infrastructure/fake/fake-payment.gateway';
 import { PLAN_PRICES } from '../../application/ports/plan-prices.port';
 import { EnvPlanPrices } from '../config/env-plan-prices';
+import { PaymentGatewayError } from '../../../payments/domain/gateway.types';
 import { ConfirmCheckoutUseCase } from '../../application/use-cases/confirm-checkout.use-case';
 import { PaymentWebhookController } from './payment-webhook.controller';
 import { SubscriptionController } from './subscription.controller';
@@ -161,6 +162,24 @@ describe('billing HTTP (in-memory adapters)', () => {
         .post('/api/admin/subscription/checkout')
         .send({ planId: 'gratis' });
       expect(res.status).toBe(400);
+    });
+  });
+
+  describe('when the gateway does not confirm the cancellation (spec 35)', () => {
+    it('answers 503 with a message the owner can act on, never 500, and keeps the plan as it was', async () => {
+      await pay(succeeded());
+      jest
+        .spyOn(b.gateway, 'cancelAtPeriodEnd')
+        .mockRejectedValue(new PaymentGatewayError('down'));
+      const res = await http().post('/api/admin/subscription/cancel');
+      expect(res.status).toBe(503);
+      expect((res.body as { message: string }).message).toContain(
+        'No se cambió nada',
+      );
+      const state = await http().get('/api/admin/subscription');
+      expect(state.body).toMatchObject({
+        subscription: { cancelAtPeriodEnd: false },
+      });
     });
   });
 
