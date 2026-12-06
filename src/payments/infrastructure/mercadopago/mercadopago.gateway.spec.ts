@@ -406,7 +406,8 @@ describe('MercadoPagoGateway', () => {
     });
 
     it('fails (so Mercado Pago retries) when the API does not answer', async () => {
-      const { gateway } = build();
+      const { mp, gateway } = build();
+      mp.on('GET /preapproval/missing', 503, { message: 'unavailable' });
       await expect(
         gateway.parseEvent(notice('subscription_preapproval', 'missing')),
       ).rejects.toBeInstanceOf(PaymentGatewayError);
@@ -678,5 +679,33 @@ describe('MercadoPagoGateway and the subscriptions of a plan (spec 35)', () => {
       summarized: { charged_quantity: 2 },
     });
     expect((await gateway.statusOf('pre_1')).chargedCount).toBe(2);
+  });
+});
+
+describe('MercadoPagoGateway and a notice about something it does not know (spec 35)', () => {
+  it('acknowledges a notice about a subscription Mercado Pago does not find, instead of failing', async () => {
+    const { mp, gateway } = build();
+    mp.on('GET /preapproval/123456', 404, { message: 'not found' });
+    const event = await gateway.parseEvent(
+      notice('subscription_preapproval', '123456'),
+    );
+    expect(event?.type).toBe('ignored');
+  });
+
+  it('acknowledges a notice about a charge Mercado Pago does not find', async () => {
+    const { mp, gateway } = build();
+    mp.on('GET /authorized_payments/9', 404, { message: 'not found' });
+    const event = await gateway.parseEvent(
+      notice('subscription_authorized_payment', '9'),
+    );
+    expect(event?.type).toBe('ignored');
+  });
+
+  it('still fails when Mercado Pago is down, so it retries the notice', async () => {
+    const { mp, gateway } = build();
+    mp.on('GET /preapproval/123456', 500, { message: 'boom' });
+    await expect(
+      gateway.parseEvent(notice('subscription_preapproval', '123456')),
+    ).rejects.toBeInstanceOf(PaymentGatewayError);
   });
 });

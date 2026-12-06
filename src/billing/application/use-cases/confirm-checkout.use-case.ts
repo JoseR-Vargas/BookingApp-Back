@@ -10,7 +10,7 @@ import {
 } from '../../../payments/application/ports/payment-gateway.port';
 import {
   GatewayEvent,
-  PaymentGatewayError,
+  RecurringState,
 } from '../../../payments/domain/gateway.types';
 import {
   TENANT_CONTEXT,
@@ -49,14 +49,12 @@ export class ConfirmCheckoutUseCase {
         ),
       );
     }
-    let state;
+    let state: RecurringState;
     try {
       state = await this.gateway.statusOf(subscriptionId);
-    } catch (error) {
-      if (error instanceof PaymentGatewayError) {
-        return err(new GatewayUnavailable());
-      }
-      throw error;
+    } catch {
+      // Whatever the gateway failed with, the owner can try again in a moment.
+      return err(new GatewayUnavailable());
     }
     // Only a subscription made for THIS business: whoever holds an id cannot activate another one.
     if (state.metadata.tenant !== this.context.current().slug) {
