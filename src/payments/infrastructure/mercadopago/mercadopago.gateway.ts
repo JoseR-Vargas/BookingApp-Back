@@ -60,6 +60,9 @@ const ignored = (id: string): GatewayEvent => ({
   currentPeriodEnd: null,
 });
 
+/** What a notice is about is not there (HTTP 404): retrying the notice will not change it. */
+class NotFoundAtGateway extends PaymentGatewayError {}
+
 export class MercadoPagoGateway implements PaymentGateway {
   private readonly now: () => number;
 
@@ -130,14 +133,23 @@ export class MercadoPagoGateway implements PaymentGateway {
     // captured signature cannot be paired with another id in the body.
     const signedId = context?.query['data.id'];
     const notice = signedId ? { ...body, dataId: signedId } : body;
-    switch (notice.topic) {
-      case 'subscription_preapproval':
-        return this.fromPreapproval(notice.dataId);
-      case 'subscription_authorized_payment':
-        return this.fromAuthorizedPayment(notice.dataId);
-      default:
-        // Valid, signed, and nobody needs it: acknowledge it so Mercado Pago stops retrying.
-        return ignored(`mp:${notice.topic}:${notice.dataId}`);
+    try {
+      switch (notice.topic) {
+        case 'subscription_preapproval':
+          return await this.fromPreapproval(notice.dataId);
+        case 'subscription_authorized_payment':
+          return await this.fromAuthorizedPayment(notice.dataId);
+        default:
+          // Valid, signed, and nobody needs it: acknowledge it so Mercado Pago stops retrying.
+          return ignored(`mp:${notice.topic}:${notice.dataId}`);
+      }
+    } catch (error) {
+      // Mercado Pago does not know what the notice is about (a simulation, a deleted subscription):
+      // retrying will never change that, so it is acknowledged. Any other failure is retried.
+      if (error instanceof NotFoundAtGateway) {
+        return ignored(`mp:${notice.topic}:${notice.dataId}:unknown`);
+      }
+      throw error;
     }
   }
 
@@ -253,6 +265,11 @@ export class MercadoPagoGateway implements PaymentGateway {
   private async get(path: string): Promise<Record<string, unknown>> {
     const answer = await this.call('GET', path);
     const data = asRecord(answer.body);
+    if (answer.status === 404) {
+      throw new NotFoundAtGateway(
+        `Mercado Pago does not know ${path.split('/')[1]} (HTTP 404).`,
+      );
+    }
     if (answer.status >= 300 || !data) {
       throw new PaymentGatewayError(
         `Mercado Pago did not answer ${path.split('/')[1]} (HTTP ${answer.status}).`,
