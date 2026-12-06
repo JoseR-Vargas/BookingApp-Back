@@ -23,6 +23,7 @@ import {
   ReminderRecord,
   ReminderSettings,
 } from '../../../shared/domain/reminders';
+import { DEFAULT_REMINDER_TEMPLATE } from '../../../shared/domain/reminders';
 import { Result, ok } from '../../../shared/domain/result';
 import {
   ReminderWindow,
@@ -137,7 +138,8 @@ export class SendReminderUseCase {
     const attempts = reminderAttempts(records, window.kind, channel) + 1;
     const token = this.tokens.generate();
     const tokenHash = this.tokens.hash(token);
-    const body = renderReminderTemplate(settings.template, {
+    // The message is fixed: it never comes from what a business stored.
+    const body = renderReminderTemplate(DEFAULT_REMINDER_TEMPLATE, {
       cliente: booking.client.name,
       fecha: formatReminderDate(booking.date),
       hora: formatReminderTime(booking.time),
