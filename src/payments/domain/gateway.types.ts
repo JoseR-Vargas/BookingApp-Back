@@ -61,6 +61,8 @@ export interface RecurringState {
   metadata: Record<string, string>;
   /** When the gateway charges next (the end of the period it covers). */
   nextPaymentDate: Date | null;
+  /** How many periods the gateway already charged; null when it does not say. 0 = still in the free trial. */
+  chargedCount: number | null;
 }
 
 /** What the HTTP edge knows about a webhook besides its body. */

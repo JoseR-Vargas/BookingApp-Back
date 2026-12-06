@@ -16,7 +16,11 @@ import { AppModule } from '../app.module';
 import { configureApp } from '../main';
 import { TENANT_ACCESS_GATE } from '../tenancy/application/ports/tenant-access-gate.port';
 import { TenantService } from '../tenancy/application/tenant.service';
-import { signFakeWebhook } from '../payments/infrastructure/fake/fake-payment.gateway';
+import { PAYMENT_GATEWAY } from '../payments/application/ports/payment-gateway.port';
+import {
+  FakePaymentGateway,
+  signFakeWebhook,
+} from '../payments/infrastructure/fake/fake-payment.gateway';
 
 const PASSWORD = 'a-long-password';
 const SECRET = 'card-int-secret';
@@ -205,5 +209,58 @@ describe('The trial with a card (integration)', () => {
   it('keeps one business per mailbox', async () => {
     const again = await signUp('UNO+x@empresa.com', 'otro');
     expect(again.status).toBe(409);
+  });
+
+  it('opens the business when the owner comes back from the payment page, with no notice from the gateway', async () => {
+    const res = await signUp('cinco@empresa.com', 'cinco');
+    const as = { 'X-Tenant': 'cinco', Cookie: cookieOf(res) };
+    await http().get('/api/catalog').set('X-Tenant', 'cinco').expect(404);
+
+    // The gateway knows the subscription (the owner authorized the card) but sent no notice.
+    const gateway = app.get<FakePaymentGateway>(PAYMENT_GATEWAY);
+    gateway.states.set('pre_cinco', {
+      status: 'active',
+      metadata: { tenant: 'cinco', plan: 'pro' },
+      nextPaymentDate: new Date(Date.now() + 21 * 86_400_000),
+      chargedCount: 0,
+    });
+    const confirmed = await http()
+      .post('/api/admin/subscription/confirm')
+      .set(as)
+      .send({ preapprovalId: 'pre_cinco' });
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body).toMatchObject({
+      confirmed: true,
+      subscription: { planId: 'pro', status: 'trialing', autoRenew: true },
+    });
+
+    forget();
+    await http().get('/api/catalog').set('X-Tenant', 'cinco').expect(200);
+    const session = await http().get('/api/admin/session').set(as).expect(200);
+    expect(session.body).toMatchObject({
+      planRequired: false,
+      plan: { status: 'trialing', autoRenew: true },
+    });
+  });
+
+  it('refuses to confirm a subscription made for another business', async () => {
+    const res = await signUp('seis@empresa.com', 'seis');
+    const as = { 'X-Tenant': 'seis', Cookie: cookieOf(res) };
+    app.get<FakePaymentGateway>(PAYMENT_GATEWAY).states.set('pre_ajena', {
+      status: 'active',
+      metadata: { tenant: 'cinco', plan: 'pro' },
+      nextPaymentDate: new Date(Date.now() + 21 * 86_400_000),
+      chargedCount: 0,
+    });
+    await http()
+      .post('/api/admin/subscription/confirm')
+      .set(as)
+      .send({ preapprovalId: 'pre_ajena' })
+      .expect(403);
+    expect(
+      await connection
+        .collection('subscriptions')
+        .countDocuments({ planId: 'pro', externalPaymentId: 'pre_ajena' }),
+    ).toBe(0);
   });
 });

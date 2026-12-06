@@ -13,6 +13,7 @@ import { buildBilling, signedEvent } from '../../billing.testing';
 import { signFakeWebhook } from '../../../payments/infrastructure/fake/fake-payment.gateway';
 import { PLAN_PRICES } from '../../application/ports/plan-prices.port';
 import { EnvPlanPrices } from '../config/env-plan-prices';
+import { ConfirmCheckoutUseCase } from '../../application/use-cases/confirm-checkout.use-case';
 import { PaymentWebhookController } from './payment-webhook.controller';
 import { SubscriptionController } from './subscription.controller';
 
@@ -23,6 +24,11 @@ describe('billing HTTP (in-memory adapters)', () => {
 
   beforeEach(async () => {
     b = buildBilling();
+    const confirm = new ConfirmCheckoutUseCase(
+      b.gateway,
+      b.context,
+      b.applyGateway,
+    );
     const moduleRef = await Test.createTestingModule({
       controllers: [SubscriptionController, PaymentWebhookController],
       providers: [
@@ -31,6 +37,7 @@ describe('billing HTTP (in-memory adapters)', () => {
         { provide: CancelSubscriptionUseCase, useValue: b.cancel },
         { provide: ResumeSubscriptionUseCase, useValue: b.resume },
         { provide: HandlePaymentWebhookUseCase, useValue: b.webhook },
+        { provide: ConfirmCheckoutUseCase, useValue: confirm },
         {
           provide: PLAN_PRICES,
           useValue: new EnvPlanPrices({
@@ -256,5 +263,59 @@ describe('billing HTTP (in-memory adapters)', () => {
       const res = await pay(succeeded({ tenantSlug: 'nadie' }));
       expect(res.status).toBe(404);
     });
+  });
+
+  describe('POST /api/admin/subscription/confirm (spec 35)', () => {
+    const later = new Date(Date.now() + 21 * 86_400_000);
+    const gatewayKnows = (over: Record<string, unknown> = {}) =>
+      b.gateway.states.set('pre_1', {
+        status: 'active',
+        metadata: { tenant: 'sur', plan: 'pro' },
+        nextPaymentDate: later,
+        chargedCount: 0,
+        ...over,
+      } as never);
+
+    it('confirms the subscription the owner brings back, and answers the state of the plan', async () => {
+      gatewayKnows();
+      const res = await http()
+        .post('/api/admin/subscription/confirm')
+        .send({ preapprovalId: 'pre_1' });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        confirmed: true,
+        subscription: { planId: 'pro', status: 'trialing', autoRenew: true },
+      });
+    });
+
+    it('answers confirmed: false while the gateway has not authorized it', async () => {
+      gatewayKnows({ status: 'pending' });
+      const res = await http()
+        .post('/api/admin/subscription/confirm')
+        .send({ preapprovalId: 'pre_1' });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ confirmed: false, subscription: null });
+    });
+
+    it('answers 403 for a subscription of another business', async () => {
+      gatewayKnows({ metadata: { tenant: 'norte', plan: 'pro' } });
+      const res = await http()
+        .post('/api/admin/subscription/confirm')
+        .send({ preapprovalId: 'pre_1' });
+      expect(res.status).toBe(403);
+      expect((res.body as { message: string }).message).toBe(
+        'Esa suscripción no pertenece a este negocio.',
+      );
+    });
+
+    it.each([[{}], [{ preapprovalId: '../x' }], [undefined]])(
+      'answers 400 for %j',
+      async (body) => {
+        const res = await http()
+          .post('/api/admin/subscription/confirm')
+          .send(body);
+        expect(res.status).toBe(400);
+      },
+    );
   });
 });

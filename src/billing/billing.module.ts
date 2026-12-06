@@ -37,6 +37,7 @@ import { FakeCheckoutController } from './infrastructure/http/fake-checkout.cont
 import { ReconcileController } from './infrastructure/http/reconcile.controller';
 import { CronSecretGuard } from './infrastructure/http/cron-secret.guard';
 import { ReconcileSubscriptionsUseCase } from './application/use-cases/reconcile-subscriptions.use-case';
+import { ConfirmCheckoutUseCase } from './application/use-cases/confirm-checkout.use-case';
 import { RestartTrialPlanUseCase } from './application/use-cases/restart-trial-plan.use-case';
 import { StartTrialPlanUseCase } from './application/use-cases/start-trial-plan.use-case';
 import { ApplyGatewayEventUseCase } from './application/use-cases/apply-gateway-event.use-case';
@@ -119,6 +120,7 @@ import { SubscriptionPlanGate } from './infrastructure/subscription-plan-gate';
     ApplyGatewayEventUseCase,
     StartTrialPlanUseCase,
     RestartTrialPlanUseCase,
+    ConfirmCheckoutUseCase,
     HandlePaymentWebhookUseCase,
     ReconcileSubscriptionsUseCase,
     CronSecretGuard,
