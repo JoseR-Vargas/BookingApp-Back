@@ -18,6 +18,7 @@ import {
 } from '../../application/ports/plan-prices.port';
 import { CancelSubscriptionUseCase } from '../../application/use-cases/cancel-subscription.use-case';
 import { GetSubscriptionStatusUseCase } from '../../application/use-cases/get-subscription-status.use-case';
+import { ConfirmCheckoutUseCase } from '../../application/use-cases/confirm-checkout.use-case';
 import { ResumeSubscriptionUseCase } from '../../application/use-cases/resume-subscription.use-case';
 import { StartCheckoutUseCase } from '../../application/use-cases/start-checkout.use-case';
 import {
@@ -46,6 +47,7 @@ export class SubscriptionController {
     private readonly checkout: StartCheckoutUseCase,
     private readonly cancelSubscription: CancelSubscriptionUseCase,
     private readonly resumeSubscription: ResumeSubscriptionUseCase,
+    private readonly confirmCheckout: ConfirmCheckoutUseCase,
     @Inject(PLAN_PRICES) private readonly prices: PlanPrices,
   ) {}
 
@@ -69,6 +71,21 @@ export class SubscriptionController {
       }),
     );
     return { checkoutUrl };
+  }
+
+  /**
+   * The owner comes back from the payment page with the id of its subscription (spec 35): the gateway is
+   * asked directly instead of waiting for its notice.
+   */
+  @Post('confirm')
+  @HttpCode(200)
+  async confirm(
+    @Body() body: { preapprovalId?: unknown } | undefined,
+  ): Promise<SubscriptionState & { confirmed: boolean }> {
+    const { confirmed } = respond(
+      await this.confirmCheckout.execute(body?.preapprovalId),
+    );
+    return { confirmed, ...(await this.state()) };
   }
 
   @Post('cancel')

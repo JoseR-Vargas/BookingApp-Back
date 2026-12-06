@@ -462,6 +462,8 @@ describe('MercadoPagoGateway.statusOf (spec 31)', () => {
         status: expected,
         metadata: { tenant: 'sur', plan: 'pro' },
         nextPaymentDate: new Date('2026-12-28T12:00:00.000Z'),
+        // The gateway sent no summary: it is not assumed.
+        chargedCount: null,
       });
     },
   );
@@ -658,5 +660,23 @@ describe('MercadoPagoGateway and the subscriptions of a plan (spec 35)', () => {
       status: 'active',
       metadata: { tenant: 'sur', plan: 'pro' },
     });
+  });
+
+  it('says how many periods the gateway already charged (0 = still in the free trial)', async () => {
+    const { mp, gateway } = build();
+    mp.on('GET /preapproval/pre_1', 200, {
+      id: 'pre_1',
+      status: 'authorized',
+      external_reference: REFERENCE,
+      summarized: { charged_quantity: 0 },
+    });
+    expect((await gateway.statusOf('pre_1')).chargedCount).toBe(0);
+    mp.on('GET /preapproval/pre_1', 200, {
+      id: 'pre_1',
+      status: 'authorized',
+      external_reference: REFERENCE,
+      summarized: { charged_quantity: 2 },
+    });
+    expect((await gateway.statusOf('pre_1')).chargedCount).toBe(2);
   });
 });

@@ -39,6 +39,7 @@ const state = (over: Partial<RecurringState> = {}): RecurringState => ({
   status: 'active',
   metadata: { tenant: 'sur', plan: 'pro' },
   nextPaymentDate: new Date(NOW.getTime() + 28 * DAY),
+  chargedCount: 1,
   ...over,
 });
 

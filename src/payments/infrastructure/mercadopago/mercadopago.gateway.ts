@@ -163,6 +163,7 @@ export class MercadoPagoGateway implements PaymentGateway {
               : 'pending',
       metadata: (await this.metadataOf(preapproval)) ?? {},
       nextPaymentDate: this.dateOf(text(preapproval.next_payment_date)),
+      chargedCount: this.chargedCountOf(preapproval),
     };
   }
 
@@ -319,10 +320,17 @@ export class MercadoPagoGateway implements PaymentGateway {
     return Object.keys(metadata).length > 0 ? metadata : null;
   }
 
-  /** The gateway says so: `summarized.charged_quantity` is 0. Without a summary it is not assumed. */
-  private chargedNothing(preapproval: Record<string, unknown>): boolean {
+  /** `summarized.charged_quantity`, or null when the gateway sends no summary. */
+  private chargedCountOf(preapproval: Record<string, unknown>): number | null {
     const summary = asRecord(preapproval.summarized);
-    return summary !== null && Number(summary.charged_quantity) === 0;
+    if (summary === null) return null;
+    const count = Number(summary.charged_quantity);
+    return Number.isFinite(count) ? count : null;
+  }
+
+  /** The gateway says so: nothing charged yet. Without a summary it is not assumed. */
+  private chargedNothing(preapproval: Record<string, unknown>): boolean {
+    return this.chargedCountOf(preapproval) === 0;
   }
 
   private dateOf(value: string | null): Date | null {

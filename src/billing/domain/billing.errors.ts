@@ -47,6 +47,23 @@ export class InvalidWebhookSignature extends DomainError {
 }
 
 /** A webhook arrived with a valid signature but a body that cannot be understood. */
+/** The subscription the owner brings back from the gateway is not one of this business. */
+export class ForeignSubscription extends DomainError {
+  constructor() {
+    super('forbidden', 'Esa suscripción no pertenece a este negocio.');
+  }
+}
+
+/** The gateway could not be asked right now: the owner can try again in a moment. */
+export class GatewayUnavailable extends DomainError {
+  constructor() {
+    super(
+      'unavailable',
+      'No pudimos consultar a Mercado Pago ahora. Inténtalo de nuevo en un momento.',
+    );
+  }
+}
+
 export class InvalidPaymentEvent extends DomainError {
   constructor(message: string) {
     super('validation', message);

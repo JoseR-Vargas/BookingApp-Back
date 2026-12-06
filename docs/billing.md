@@ -241,3 +241,13 @@ npm run trial-email:release -- --email someone@gmail.com
 
 It uses the `MONGO_URI` of the `.env` (production if that is where it points). The mailbox is compared in
 its canonical form, so any spelling of it works. A customer has no way to do this.
+
+### Confirming on return from the payment page (spec 35)
+
+The notice of the gateway (webhook) can be late or can fail to arrive (found in production: a webhook not
+configured on the right application). So the page the owner comes back to
+(`/n/<slug>/admin/config?preapproval_id=<id>`) calls `POST /api/admin/subscription/confirm` with that id.
+The backend asks the gateway for the subscription (`statusOf`), refuses one that was not made for the
+business of the session (403), and applies `subscription.trial_started` (nothing charged yet) or
+`payment.succeeded` through the same path as the notice, so the two never conflict. The owner can also open
+that address by hand with the id of the subscription (it is in Mercado Pago, under Suscripciones).

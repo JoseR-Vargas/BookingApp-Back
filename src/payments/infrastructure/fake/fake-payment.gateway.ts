@@ -109,6 +109,7 @@ export class FakePaymentGateway implements PaymentGateway {
       status: 'active',
       metadata,
       nextPaymentDate: null,
+      chargedCount: null,
     });
   }
 
