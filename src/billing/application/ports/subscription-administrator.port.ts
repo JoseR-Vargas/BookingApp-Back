@@ -14,6 +14,11 @@ export interface ManualPlanChange {
 }
 
 export interface SubscriptionAdministrator {
+  /**
+   * Gives the business one more resume of its cancellation (spec 36) and answers how many it has now; null
+   * when it has no subscription.
+   */
+  grantResume(tenantId: string): Promise<number | null>;
   /** Applies a manual change of the plan of a business and answers what changed. */
   changePlan(
     tenantId: string,

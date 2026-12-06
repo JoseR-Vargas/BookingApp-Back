@@ -360,6 +360,29 @@ describe('the owner panel (integration)', () => {
       expect(subscription?.status).toBe('active');
     }, 60000);
 
+    it('lets the owner give a business one more resume of its cancellation, written in the subscription', async () => {
+      await http()
+        .post(`/api/platform/tenants/${sur}/plan`)
+        .set(OWNER)
+        .send({ planId: 'pro' });
+      await connection
+        .collection('subscriptions')
+        .updateOne(
+          { tenantId: new Types.ObjectId(sur) },
+          { $set: { resumesLeft: 0 } },
+        );
+
+      const res = await http()
+        .post(`/api/platform/tenants/${sur}/resume`)
+        .set(OWNER);
+
+      expect(res.status).toBe(200);
+      const subscription = await connection
+        .collection('subscriptions')
+        .findOne({ tenantId: new Types.ObjectId(sur) });
+      expect(subscription?.resumesLeft).toBe(1);
+    }, 60000);
+
     it('refuses a plan that does not exist', async () => {
       const res = await http()
         .post(`/api/platform/tenants/${sur}/plan`)

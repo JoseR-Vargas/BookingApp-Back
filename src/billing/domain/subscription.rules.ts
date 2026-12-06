@@ -5,11 +5,17 @@
 import { Result, err, ok } from '../../shared/domain/result';
 import {
   InvalidSubscriptionTransition,
+  ResumeLimitReached,
   SubscriptionNotFound,
 } from './billing.errors';
 import { CANCEL_AFTER_DAYS, LATE_AFTER_DAYS } from './billing.constants';
 import { PlanId } from './plans';
-import { Subscription, SubscriptionStatus } from './subscription';
+import {
+  DEFAULT_RESUMES,
+  Subscription,
+  SubscriptionStatus,
+  resumesLeftOf,
+} from './subscription';
 
 /** What a confirmed payment tells about the subscription. */
 export interface PaidPeriod {
@@ -98,6 +104,7 @@ export function startTrialing(
     currentPeriodEnd: period.currentPeriodEnd,
     cancelAtPeriodEnd: false,
     externalPaymentId: period.externalPaymentId,
+    resumesLeft: DEFAULT_RESUMES,
     createdAt: current?.createdAt ?? now,
     updatedAt: now,
   });
@@ -120,6 +127,14 @@ export function activate(
     cancelAtPeriodEnd: false,
     externalPaymentId:
       period.externalPaymentId ?? current?.externalPaymentId ?? null,
+    // Another charge of the same subscription keeps the count; a new subscription starts again.
+    resumesLeft:
+      current &&
+      current.externalPaymentId !== null &&
+      (period.externalPaymentId ?? current.externalPaymentId) ===
+        current.externalPaymentId
+        ? resumesLeftOf(current)
+        : DEFAULT_RESUMES,
     createdAt: current?.createdAt ?? now,
     updatedAt: now,
   });
@@ -189,5 +204,9 @@ export function resumeSubscription(
       ),
     );
   }
-  return ok(touch(current, { cancelAtPeriodEnd: false }, now));
+  const left = resumesLeftOf(current);
+  if (left <= 0) return err(new ResumeLimitReached());
+  return ok(
+    touch(current, { cancelAtPeriodEnd: false, resumesLeft: left - 1 }, now),
+  );
 }

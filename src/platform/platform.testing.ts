@@ -183,6 +183,14 @@ export class FakeSubscriptionAdmin implements SubscriptionAdministrator {
   calls: { tenantId: string; planId: PlanId }[] = [];
   constructor(private readonly subscriptions: FakeSubscriptions) {}
 
+  grantResume(tenantId: string): Promise<number | null> {
+    const row = this.subscriptions.rows.find((r) => r.tenantId === tenantId);
+    if (!row) return Promise.resolve(null);
+    const left = (row.subscription.resumesLeft ?? 1) + 1;
+    row.subscription = { ...row.subscription, resumesLeft: left };
+    return Promise.resolve(left);
+  }
+
   changePlan(
     tenantId: string,
     planId: PlanId,

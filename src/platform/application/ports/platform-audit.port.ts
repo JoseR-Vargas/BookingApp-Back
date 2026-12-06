@@ -9,6 +9,7 @@ export type PlatformAction =
   | 'reactivate'
   | 'extend-trial'
   | 'change-plan'
+  | 'allow-resume'
   | 'delete';
 
 /** One manual action, with what it changed. */

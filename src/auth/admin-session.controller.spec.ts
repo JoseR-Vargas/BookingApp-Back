@@ -180,6 +180,7 @@ describe('AdminSessionController plan (spec 23)', () => {
         status: 'past_due',
         currentPeriodEnd: end,
         cancelAtPeriodEnd: true,
+        resumesLeft: 1,
         autoRenew: true,
         limits: {
           professionals: 12,

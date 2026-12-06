@@ -24,6 +24,7 @@ describe('StartTrialPlanUseCase (spec 33)', () => {
       currentPeriodEnd: endsAt,
       cancelAtPeriodEnd: false,
       externalPaymentId: null,
+      resumesLeft: 1,
       createdAt: NOW,
       updatedAt: NOW,
     });

@@ -8,6 +8,7 @@ import { AdminKeyGuard } from '../../../auth/admin-key.guard';
 import { configureApp } from '../../../main';
 import { PlatformBusinessReader } from '../../application/platform-business-reader';
 import { PLATFORM_CREDENTIALS } from '../../application/ports/platform-credentials.port';
+import { AllowResumeUseCase } from '../../application/use-cases/allow-resume.use-case';
 import { ChangePlanUseCase } from '../../application/use-cases/change-plan.use-case';
 import { DeleteBusinessUseCase } from '../../application/use-cases/delete-business.use-case';
 import { ExtendTrialUseCase } from '../../application/use-cases/extend-trial.use-case';
@@ -144,6 +145,10 @@ describe('the platform API (spec 25)', () => {
             fakes.audit,
             fakes.clock,
           ),
+        },
+        {
+          provide: AllowResumeUseCase,
+          useValue: new AllowResumeUseCase(reader, fakes.admin, fakes.audit),
         },
         {
           provide: DeleteBusinessUseCase,
@@ -473,6 +478,54 @@ describe('the platform API (spec 25)', () => {
       expect((res.body as { message: string }).message).toBe(
         'Los días de la prueba deben ser un número entero entre 1 y 365.',
       );
+    });
+
+    describe('allowing another resume (spec 36)', () => {
+      it('gives one more resume to the subscription of a business and leaves a trace', async () => {
+        fakes.subscriptions.rows = [
+          {
+            tenantId: 'id-sur',
+            subscription: aSubscription('pro', { resumesLeft: 0 }),
+          },
+        ];
+        const res = await asOwner(
+          http().post('/api/platform/tenants/id-sur/resume'),
+        );
+        expect(res.status).toBe(200);
+        expect(fakes.subscriptions.rows[0].subscription.resumesLeft).toBe(1);
+        expect(fakes.audit.entries[0]).toMatchObject({
+          businessId: 'id-sur',
+          action: 'allow-resume',
+        });
+      });
+
+      it('adds to what was left, never replaces it', async () => {
+        fakes.subscriptions.rows = [
+          {
+            tenantId: 'id-sur',
+            subscription: aSubscription('pro', { resumesLeft: 1 }),
+          },
+        ];
+        await asOwner(http().post('/api/platform/tenants/id-sur/resume'));
+        expect(fakes.subscriptions.rows[0].subscription.resumesLeft).toBe(2);
+      });
+
+      it('answers 409 for a business with no subscription, and 404 for one that does not exist', async () => {
+        fakes.subscriptions.rows = [];
+        expect(
+          (await asOwner(http().post('/api/platform/tenants/id-sur/resume')))
+            .status,
+        ).toBe(409);
+        expect(
+          (await asOwner(http().post('/api/platform/tenants/nope/resume')))
+            .status,
+        ).toBe(404);
+      });
+
+      it('is closed to whoever is not the owner of the system', async () => {
+        const res = await http().post('/api/platform/tenants/id-sur/resume');
+        expect([401, 403]).toContain(res.status);
+      });
     });
 
     it('changes the plan of a business by hand', async () => {
