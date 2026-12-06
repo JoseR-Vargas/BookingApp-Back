@@ -40,8 +40,10 @@ export class ConfirmCheckoutUseCase {
     subscriptionId: unknown,
   ): Promise<Result<{ confirmed: boolean }>> {
     if (
-      typeof subscriptionId !== 'string' ||
-      !SUBSCRIPTION_ID.test(subscriptionId)
+      subscriptionId !== undefined &&
+      subscriptionId !== null &&
+      (typeof subscriptionId !== 'string' ||
+        !SUBSCRIPTION_ID.test(subscriptionId))
     ) {
       return err(
         new InvalidPaymentEvent(
@@ -50,8 +52,16 @@ export class ConfirmCheckoutUseCase {
       );
     }
     let state: RecurringState;
+    let id: string | null;
     try {
-      state = await this.gateway.statusOf(subscriptionId);
+      // No id (the owner did not come back through the address with it): the gateway is asked which
+      // authorized subscription was made for this business.
+      id =
+        typeof subscriptionId === 'string'
+          ? subscriptionId
+          : await this.gateway.findSubscriptionOf(this.context.current().slug);
+      if (!id) return ok({ confirmed: false });
+      state = await this.gateway.statusOf(id);
     } catch {
       // Whatever the gateway failed with, the owner can try again in a moment.
       return err(new GatewayUnavailable());
@@ -63,14 +73,14 @@ export class ConfirmCheckoutUseCase {
     if (state.status !== 'active') return ok({ confirmed: false });
 
     const event: GatewayEvent = {
-      id: `confirm:${subscriptionId}:${state.nextPaymentDate?.toISOString() ?? ''}`,
+      id: `confirm:${id}:${state.nextPaymentDate?.toISOString() ?? ''}`,
       // Nothing charged yet: the free trial started. Otherwise it is a payment.
       type:
         state.chargedCount === 0
           ? 'subscription.trial_started'
           : 'payment.succeeded',
       metadata: state.metadata,
-      externalPaymentId: subscriptionId,
+      externalPaymentId: id,
       currentPeriodEnd: state.nextPaymentDate,
     };
     const applied = await this.applyGateway.execute(event);

@@ -251,3 +251,13 @@ The backend asks the gateway for the subscription (`statusOf`), refuses one that
 business of the session (403), and applies `subscription.trial_started` (nothing charged yet) or
 `payment.succeeded` through the same path as the notice, so the two never conflict. The owner can also open
 that address by hand with the id of the subscription (it is in Mercado Pago, under Suscripciones).
+
+#### Without an id (spec 35)
+
+`POST /api/admin/subscription/confirm` with no `preapprovalId` makes the backend search the authorized
+subscriptions of the Mercado Pago account (`GET /preapproval/search?status=authorized`, newest first) and pick
+the one made for the business of the session (its own reference, or the reference of its plan). The panel
+calls it by itself when the business still waits for its plan, and the plan tab has a button
+"Ya pagué: verificar mi pago". A notice about something Mercado Pago does not know (HTTP 404) is
+acknowledged with 200 and ignored; any other failure of Mercado Pago still answers an error so it retries.
+

@@ -161,6 +161,32 @@ export class MercadoPagoGateway implements PaymentGateway {
     await this.setStatus(externalPaymentId, 'authorized');
   }
 
+  /**
+   * The owner paid but we were not told which subscription is theirs (no notice, no id in the return
+   * address): the authorized subscriptions of the account are read, newest first, and the one made for
+   * this business is the one whose reference, or whose plan's reference, names it.
+   */
+  async findSubscriptionOf(tenantSlug: string): Promise<string | null> {
+    const answer = await this.call(
+      'GET',
+      '/preapproval/search?status=authorized&sort=date_created:desc&limit=50',
+    );
+    const data = asRecord(answer.body);
+    if (answer.status >= 300 || !data || !Array.isArray(data.results)) {
+      throw new PaymentGatewayError(
+        `Mercado Pago did not answer the search of subscriptions (HTTP ${answer.status}).`,
+      );
+    }
+    for (const item of data.results as unknown[]) {
+      const preapproval = asRecord(item);
+      const id = preapproval && text(preapproval.id);
+      if (!preapproval || !id) continue;
+      const metadata = await this.metadataOf(preapproval).catch(() => null);
+      if (metadata?.tenant === tenantSlug) return id;
+    }
+    return null;
+  }
+
   async statusOf(externalPaymentId: string): Promise<RecurringState> {
     const preapproval = await this.getPreapproval(externalPaymentId);
     const status = text(preapproval.status);

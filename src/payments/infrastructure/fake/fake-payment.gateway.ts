@@ -97,6 +97,15 @@ export class FakePaymentGateway implements PaymentGateway {
   /** What the tests make the fake gateway answer about a payment (`statusOf`). */
   readonly states = new Map<string, RecurringState>();
 
+  findSubscriptionOf(tenantSlug: string): Promise<string | null> {
+    for (const [id, state] of this.states) {
+      if (state.metadata.tenant === tenantSlug && state.status === 'active') {
+        return Promise.resolve(id);
+      }
+    }
+    return Promise.resolve(null);
+  }
+
   statusOf(externalPaymentId: string): Promise<RecurringState> {
     const known = this.states.get(externalPaymentId);
     if (known) return Promise.resolve(known);

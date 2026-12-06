@@ -27,7 +27,9 @@ class FakeMercadoPago implements HttpPort {
 
   request(request: HttpRequest): Promise<HttpResponse> {
     this.requests.push(request);
-    const path = request.url.replace('https://api.mercadopago.com', '');
+    const path = request.url
+      .replace('https://api.mercadopago.com', '')
+      .split('?')[0];
     const answer = this.answers.get(`${request.method} ${path}`);
     return Promise.resolve(answer ?? { status: 404, body: { message: 'x' } });
   }
@@ -707,5 +709,66 @@ describe('MercadoPagoGateway and a notice about something it does not know (spec
     await expect(
       gateway.parseEvent(notice('subscription_preapproval', '123456')),
     ).rejects.toBeInstanceOf(PaymentGatewayError);
+  });
+});
+
+describe('MercadoPagoGateway.findSubscriptionOf (spec 35)', () => {
+  const found = (over: Record<string, unknown>) => ({
+    id: 'pre_1',
+    status: 'authorized',
+    external_reference: '',
+    preapproval_plan_id: 'plan_9',
+    date_created: '2026-12-06T12:00:00.000Z',
+    ...over,
+  });
+
+  it('finds the subscription made from the plan of that business, without knowing its id', async () => {
+    const { mp, gateway } = build();
+    mp.on('GET /preapproval/search', 200, {
+      results: [
+        found({ id: 'pre_other', preapproval_plan_id: 'plan_x' }),
+        found({ id: 'pre_mine' }),
+      ],
+    });
+    mp.on('GET /preapproval_plan/plan_x', 200, {
+      external_reference: 'tenant=norte&plan=pro',
+    });
+    mp.on('GET /preapproval_plan/plan_9', 200, {
+      external_reference: REFERENCE,
+    });
+    await expect(gateway.findSubscriptionOf('sur')).resolves.toBe('pre_mine');
+  });
+
+  it('finds a subscription that carries the reference itself', async () => {
+    const { mp, gateway } = build();
+    mp.on('GET /preapproval/search', 200, {
+      results: [
+        found({
+          id: 'pre_own',
+          preapproval_plan_id: null,
+          external_reference: REFERENCE,
+        }),
+      ],
+    });
+    await expect(gateway.findSubscriptionOf('sur')).resolves.toBe('pre_own');
+  });
+
+  it('answers null when the business has none, or when the search fails', async () => {
+    const { mp, gateway } = build();
+    mp.on('GET /preapproval/search', 200, { results: [] });
+    await expect(gateway.findSubscriptionOf('sur')).resolves.toBeNull();
+    mp.on('GET /preapproval/search', 500, { message: 'boom' });
+    await expect(gateway.findSubscriptionOf('sur')).rejects.toBeInstanceOf(
+      PaymentGatewayError,
+    );
+  });
+
+  it('asks only for authorized subscriptions, the newest first', async () => {
+    const { mp, gateway } = build();
+    mp.on('GET /preapproval/search', 200, { results: [] });
+    await gateway.findSubscriptionOf('sur');
+    const url = mp.requests[0].url;
+    expect(url).toContain('status=authorized');
+    expect(url).toContain('sort=date_created');
   });
 });

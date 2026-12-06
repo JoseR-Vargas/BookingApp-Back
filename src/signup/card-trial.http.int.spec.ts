@@ -263,4 +263,31 @@ describe('The trial with a card (integration)', () => {
         .countDocuments({ planId: 'pro', externalPaymentId: 'pre_ajena' }),
     ).toBe(0);
   });
+
+  it('opens the business without any id: the gateway is asked which subscription is of the business', async () => {
+    const res = await signUp('siete@empresa.com', 'siete');
+    const as = { 'X-Tenant': 'siete', Cookie: cookieOf(res) };
+    const none = await http()
+      .post('/api/admin/subscription/confirm')
+      .set(as)
+      .send({});
+    expect(none.body).toMatchObject({ confirmed: false });
+
+    app.get<FakePaymentGateway>(PAYMENT_GATEWAY).states.set('pre_siete', {
+      status: 'active',
+      metadata: { tenant: 'siete', plan: 'pro' },
+      nextPaymentDate: new Date(Date.now() + 21 * 86_400_000),
+      chargedCount: 0,
+    });
+    const found = await http()
+      .post('/api/admin/subscription/confirm')
+      .set(as)
+      .send({});
+    expect(found.body).toMatchObject({
+      confirmed: true,
+      subscription: { planId: 'pro', status: 'trialing', autoRenew: true },
+    });
+    forget();
+    await http().get('/api/catalog').set('X-Tenant', 'siete').expect(200);
+  });
 });

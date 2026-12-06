@@ -87,8 +87,19 @@ describe('architecture: whatsapp is gone', () => {
   });
 
   it('imports nothing from a whatsapp module', () => {
-    const files = ['admin', 'availability', 'billing', 'bookings', 'branding', 'catalog', 'email', 'platform', 'reminders', 'shared', 'tenancy']
-      .flatMap((module) => filesIn(join(SRC, module)));
+    const files = [
+      'admin',
+      'availability',
+      'billing',
+      'bookings',
+      'branding',
+      'catalog',
+      'email',
+      'platform',
+      'reminders',
+      'shared',
+      'tenancy',
+    ].flatMap((module) => filesIn(join(SRC, module)));
     const offenders = files.filter((file) =>
       IMPORTS_WHATSAPP.test(readFileSync(file, 'utf8')),
     );

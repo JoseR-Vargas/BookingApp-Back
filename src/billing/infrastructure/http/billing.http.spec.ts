@@ -308,13 +308,24 @@ describe('billing HTTP (in-memory adapters)', () => {
       );
     });
 
-    it.each([[{}], [{ preapprovalId: '../x' }], [undefined]])(
+    it.each([[{ preapprovalId: '../x' }], [{ preapprovalId: 42 }]])(
       'answers 400 for %j',
       async (body) => {
         const res = await http()
           .post('/api/admin/subscription/confirm')
           .send(body);
         expect(res.status).toBe(400);
+      },
+    );
+
+    it.each([[{}], [undefined]])(
+      'looks for the subscription of the business by itself when it gets no id (%j)',
+      async (body) => {
+        const res = await http()
+          .post('/api/admin/subscription/confirm')
+          .send(body);
+        expect(res.status).toBe(200);
+        expect(res.body).toMatchObject({ confirmed: false });
       },
     );
   });

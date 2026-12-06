@@ -45,6 +45,8 @@ export interface RecurringController {
   resume(externalPaymentId: string): Promise<void>;
   /** What the gateway says now about the payment: the daily check reads it (spec 31). */
   statusOf(externalPaymentId: string): Promise<RecurringState>;
+  /** The authorized subscription made for a business, when its owner paid and nobody told us the id; null if none. */
+  findSubscriptionOf(tenantSlug: string): Promise<string | null>;
 }
 
 export interface PaymentGateway
