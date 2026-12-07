@@ -1,3 +1,6 @@
+import { TenancyModule } from '../tenancy/tenancy.module';
+import { GetManifestUseCase } from './application/use-cases/get-manifest.use-case';
+import { ManifestController } from './infrastructure/http/manifest.controller';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { BRANDING_READER } from './application/ports/branding.reader';
@@ -23,11 +26,17 @@ import { SystemClock } from './infrastructure/system.clock';
  */
 @Module({
   imports: [
+    // The business of the request, for the manifest (spec 37).
+    TenancyModule,
     MongooseModule.forFeature([
       { name: BrandingRecord.name, schema: BrandingSchema },
     ]),
   ],
-  controllers: [BrandingController, BrandingAdminController],
+  controllers: [
+    BrandingController,
+    BrandingAdminController,
+    ManifestController,
+  ],
   providers: [
     MongoBrandingRepository,
     { provide: BRANDING_READER, useExisting: MongoBrandingRepository },
@@ -35,6 +44,7 @@ import { SystemClock } from './infrastructure/system.clock';
     { provide: CLOCK, useClass: SystemClock },
     GetBrandingUseCase,
     GetLogoUseCase,
+    GetManifestUseCase,
     SaveBrandingUseCase,
     SaveLogoUseCase,
     DeleteLogoUseCase,
