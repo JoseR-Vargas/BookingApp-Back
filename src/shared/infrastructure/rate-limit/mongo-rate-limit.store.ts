@@ -28,6 +28,10 @@ export interface RateLimitCollection {
     },
   ): Promise<unknown>;
   findOne(filter: { _id: string }): Promise<unknown>;
+  updateOne(
+    filter: { _id: string; count: { $gt: number } },
+    update: { $inc: { count: number } },
+  ): Promise<unknown>;
   createIndex(
     keys: { expiresAt: 1 },
     options: { expireAfterSeconds: 0; name: string },
@@ -66,6 +70,14 @@ export class MongoRateLimitStore {
       if (!isDuplicateKey(error)) throw error;
       return countOf(await this.upsert(id, expiresAt));
     }
+  }
+
+  /** Takes one attempt back from the counter `id`, atomically and never below zero. */
+  async decrement(id: string): Promise<void> {
+    await this.collection.updateOne(
+      { _id: id, count: { $gt: 0 } },
+      { $inc: { count: -1 } },
+    );
   }
 
   /** The attempts counted so far under `id` (0 when there is none). */

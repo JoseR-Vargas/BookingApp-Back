@@ -3,7 +3,7 @@ import { INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { NextFunction, Request, Response } from 'express';
 import * as request from 'supertest';
-import { RateLimiter } from '../shared/application/rate-limiter.port';
+import { RefundableRateLimiter } from '../shared/application/rate-limiter.port';
 import { DomainErrorFilter } from '../shared/infrastructure/http/domain-error.filter';
 import { SlidingWindowRateLimiter } from '../shared/infrastructure/rate-limit/sliding-window-rate-limiter';
 import { tenantScopeStorage } from '../shared/infrastructure/tenancy/tenant-scope.storage';
@@ -25,7 +25,7 @@ const WINDOW_SECONDS = 15 * 60;
 describe('admin login attempts per email', () => {
   let app: INestApplication;
   let now: number;
-  let limiter: RateLimiter;
+  let limiter: RefundableRateLimiter;
   const clock = { now: () => new Date(now) };
 
   const server = () => request(app.getHttpServer() as Server);
@@ -48,6 +48,7 @@ describe('admin login attempts per email', () => {
           useValue: {
             tryConsume: (key: string) => limiter.tryConsume(key),
             retryAfter: (key: string) => limiter.retryAfter(key),
+            refund: (key: string) => limiter.refund(key),
           },
         },
       ],
@@ -119,6 +120,15 @@ describe('admin login attempts per email', () => {
     expectTooMany(await login('ana@example.com', PASSWORD));
   });
 
+  it('counts a no-break-space variant as the same email, and a zero-width variant never opens a session (spec 41, verify probe)', async () => {
+    for (let i = 0; i < 5; i++)
+      await login('ana@example.com', 'wrong-password').expect(401);
+    expectTooMany(await login('ana@example.com\u00a0', 'wrong-password'));
+    const zeroWidth = await login('\u200bana@example.com', PASSWORD);
+    expect(zeroWidth.status).not.toBe(200);
+    expect(zeroWidth.headers['set-cookie']).toBeUndefined();
+  });
+
   it('gives an unknown email exactly the same 429', async () => {
     for (let i = 0; i < 5; i++)
       await login('nobody@example.com', 'wrong-password').expect(401);
@@ -128,6 +138,38 @@ describe('admin login attempts per email', () => {
   it('keeps the emails apart', async () => {
     for (let i = 0; i < 5; i++)
       await login('nobody@example.com', 'wrong-password').expect(401);
+    await login('ana@example.com', PASSWORD).expect(200);
+  });
+
+  it('lets at most 5 of 20 concurrent wrong passwords reach the password check (spec 41, verify probe)', async () => {
+    // One listening server: supertest would otherwise open an ephemeral one per request, and 20 at once
+    // reset connections (ECONNRESET) on a loaded machine.
+    await app.listen(0);
+    const answers = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        login('ana@example.com', 'wrong-password'),
+      ),
+    );
+    const statuses = answers.map((res) => res.status);
+    expect(
+      statuses.filter((status) => status === 401).length,
+    ).toBeLessThanOrEqual(5);
+    expect(
+      statuses.filter((status) => status === 429).length,
+    ).toBeGreaterThanOrEqual(15);
+    expect(statuses.every((status) => status === 401 || status === 429)).toBe(
+      true,
+    );
+  });
+
+  it('logs in even when the reserved attempt cannot be given back (MongoDB down after the check)', async () => {
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const working = limiter;
+    limiter = {
+      tryConsume: (key) => working.tryConsume(key),
+      retryAfter: (key) => working.retryAfter(key),
+      refund: () => Promise.reject(new Error('mongo is down')),
+    };
     await login('ana@example.com', PASSWORD).expect(200);
   });
 
@@ -152,17 +194,19 @@ describe('admin login attempts per email', () => {
     limiter = {
       tryConsume: () => Promise.reject(new Error('mongo is down')),
       retryAfter: () => Promise.reject(new Error('mongo is down')),
+      refund: () => Promise.reject(new Error('mongo is down')),
     };
     const res = await login('ana@example.com', PASSWORD);
     expect(res.status).toBe(503);
     expect(res.headers['set-cookie']).toBeUndefined();
   });
 
-  it('answers 503 when a failure cannot be counted (MongoDB down after the check)', async () => {
+  it('answers 503 when the attempt cannot be reserved, even if the wait could be read', async () => {
     jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     limiter = {
       tryConsume: () => Promise.reject(new Error('mongo is down')),
       retryAfter: () => Promise.resolve(0),
+      refund: () => Promise.resolve(),
     };
     await login('ana@example.com', 'wrong-password').expect(503);
   });

@@ -12,6 +12,7 @@ function collection(
 ): RateLimitCollection {
   return {
     findOneAndUpdate: () => Promise.resolve({ count: 1 }),
+    updateOne: () => Promise.resolve({}),
     findOne: () => Promise.resolve(null),
     createIndex: () => Promise.resolve('rate_limits_ttl'),
     ...overrides,

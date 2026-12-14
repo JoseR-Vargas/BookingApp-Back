@@ -14,5 +14,16 @@ export interface RateLimiter {
   retryAfter(key: string): Promise<number>;
 }
 
+/**
+ * A limiter that counts only the attempts that fail (spec 41, admin login). To stay correct under
+ * concurrent requests every attempt is RESERVED first with `tryConsume` (atomic) and given back with
+ * `refund` once it turns out it did not fail. Reading the count and adding after a failure would let
+ * every request that arrives while the count is below the limit through.
+ */
+export interface RefundableRateLimiter extends RateLimiter {
+  /** Gives back one attempt of `key` reserved by `tryConsume`; never goes below zero. */
+  refund(key: string): Promise<void>;
+}
+
 /** The limiter of the public endpoints (availability and new bookings). */
 export const PUBLIC_RATE_LIMITER = Symbol('PUBLIC_RATE_LIMITER');

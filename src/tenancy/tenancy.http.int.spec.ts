@@ -157,7 +157,8 @@ describe('HTTP isolation between two businesses', () => {
       } as never)
       .toArray();
     expect(counters).toHaveLength(1);
-    expect(counters[0].count).toBe(5);
+    // 5 failures plus the refused 6th attempt: every attempt is reserved before the password check.
+    expect(counters[0].count).toBe(6);
     const indexes = await connection.collection('rate_limits').indexes();
     expect(indexes).toEqual(
       expect.arrayContaining([
