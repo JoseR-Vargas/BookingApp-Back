@@ -1,5 +1,5 @@
 import { Body, Controller, Param, Post, Put, UseGuards } from '@nestjs/common';
-import { AdminKeyGuard } from '../../../auth/admin-key.guard';
+import { AdminAuthGuard } from '../../../auth/admin-auth.guard';
 import { Roles } from '../../../auth/infrastructure/http/roles.decorator';
 import { respond } from '../../../shared/infrastructure/http/respond';
 import { AdminLocation } from '../../catalog.config';
@@ -13,7 +13,7 @@ import {
 
 /** Location endpoints of the admin panel, all behind the admin key. */
 @Controller('admin/locations')
-@UseGuards(AdminKeyGuard)
+@UseGuards(AdminAuthGuard)
 @Roles('owner')
 export class LocationsAdminController {
   constructor(

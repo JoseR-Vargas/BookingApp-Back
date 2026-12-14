@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Put, UseGuards } from '@nestjs/common';
-import { AdminKeyGuard } from '../../../auth/admin-key.guard';
+import { AdminAuthGuard } from '../../../auth/admin-auth.guard';
 import { Roles } from '../../../auth/infrastructure/http/roles.decorator';
 import { respond } from '../../../shared/infrastructure/http/respond';
 import { DeleteLogoUseCase } from '../../application/use-cases/delete-logo.use-case';
@@ -10,7 +10,7 @@ import { PublicBranding, toPublicBranding } from './branding.presenter';
 
 /** Branding configuration endpoints, all behind the admin key. */
 @Controller('admin/branding')
-@UseGuards(AdminKeyGuard)
+@UseGuards(AdminAuthGuard)
 @Roles('owner')
 export class BrandingAdminController {
   constructor(

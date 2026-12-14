@@ -2,7 +2,7 @@ import { Server } from 'node:http';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
-import { AdminKeyGuard } from '../../../auth/admin-key.guard';
+import { AdminAuthGuard } from '../../../auth/admin-auth.guard';
 import { configureApp } from '../../../main';
 import { CancelSubscriptionUseCase } from '../../application/use-cases/cancel-subscription.use-case';
 import { GetSubscriptionStatusUseCase } from '../../application/use-cases/get-subscription-status.use-case';
@@ -48,7 +48,7 @@ describe('billing HTTP (in-memory adapters)', () => {
         },
       ],
     })
-      .overrideGuard(AdminKeyGuard)
+      .overrideGuard(AdminAuthGuard)
       .useValue({ canActivate: () => true })
       .compile();
     app = moduleRef.createNestApplication<NestExpressApplication>({

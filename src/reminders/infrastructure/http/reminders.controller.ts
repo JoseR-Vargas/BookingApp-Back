@@ -4,7 +4,7 @@
 // configuration is a `Result` the single filter turns into a 400.
 
 import { Body, Controller, Get, Put, UseGuards } from '@nestjs/common';
-import { AdminKeyGuard } from '../../../auth/admin-key.guard';
+import { AdminAuthGuard } from '../../../auth/admin-auth.guard';
 import { Roles } from '../../../auth/infrastructure/http/roles.decorator';
 import { respond } from '../../../shared/infrastructure/http/respond';
 import { GetReminderSettingsUseCase } from '../../application/use-cases/get-reminder-settings.use-case';
@@ -19,7 +19,7 @@ import {
  * says what the business tells its clients and when.
  */
 @Controller('admin/reminders')
-@UseGuards(AdminKeyGuard)
+@UseGuards(AdminAuthGuard)
 @Roles('owner')
 export class RemindersController {
   constructor(

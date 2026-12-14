@@ -50,8 +50,9 @@ describe('admin:create', () => {
       deps,
     );
     expect(result.code).toBe(0);
-    expect(result.message).toContain('ana@example.com');
-    expect(result.message).toContain('ADMIN_KEY_DISABLED_TENANTS');
+    expect(result.message).toBe(
+      'Owner ana@example.com created in "barberia-sur".',
+    );
     expect(result.message).not.toContain('a-long-password');
     const a = await inTenant('tenant-a', () => users.list());
     expect(a).toHaveLength(1);

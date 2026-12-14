@@ -4,7 +4,7 @@ import { Controller, Get, UseGuards } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
-import { AdminKeyGuard } from '../../../auth/admin-key.guard';
+import { AdminAuthGuard } from '../../../auth/admin-auth.guard';
 import { configureApp } from '../../../main';
 import { PlatformBusinessReader } from '../../application/platform-business-reader';
 import { PLATFORM_CREDENTIALS } from '../../application/ports/platform-credentials.port';
@@ -32,7 +32,7 @@ import {
 
 /** A route of a business, to check that the platform key does not open it. */
 @Controller('admin/probe')
-@UseGuards(AdminKeyGuard)
+@UseGuards(AdminAuthGuard)
 class AdminProbeController {
   @Get()
   probe(): { ok: boolean } {
@@ -45,20 +45,15 @@ describe('the platform API (spec 25)', () => {
   let fakes: ReturnType<typeof buildPlatform>;
 
   let savedPlatformKey: string | undefined;
-  let savedAdminKey: string | undefined;
 
   beforeAll(() => {
     savedPlatformKey = process.env.PLATFORM_API_KEY;
-    savedAdminKey = process.env.ADMIN_API_KEY;
     process.env.PLATFORM_API_KEY = 'platform-key-of-the-owner';
-    process.env.ADMIN_API_KEY = 'admin-key-of-a-business';
   });
 
   afterAll(() => {
     if (savedPlatformKey === undefined) delete process.env.PLATFORM_API_KEY;
     else process.env.PLATFORM_API_KEY = savedPlatformKey;
-    if (savedAdminKey === undefined) delete process.env.ADMIN_API_KEY;
-    else process.env.ADMIN_API_KEY = savedAdminKey;
   });
 
   beforeEach(async () => {
@@ -188,7 +183,7 @@ describe('the platform API (spec 25)', () => {
       );
     });
 
-    it('does not open the platform routes with the admin key of a business', async () => {
+    it('does not open the platform routes with a Bearer token', async () => {
       const res = await http()
         .get('/api/platform/tenants')
         .set('Authorization', 'Bearer admin-key-of-a-business');

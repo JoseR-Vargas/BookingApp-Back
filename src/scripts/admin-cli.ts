@@ -54,9 +54,7 @@ export async function createOwner(
   if (!created.ok) return { code: 1, message: created.error.message };
   return {
     code: 0,
-    message:
-      `Owner ${created.value.email} created in "${tenant.value.slug}". ` +
-      `To turn off the shared admin key for this business, add "${tenant.value.slug}" to ADMIN_KEY_DISABLED_TENANTS.`,
+    message: `Owner ${created.value.email} created in "${tenant.value.slug}".`,
   };
 }
 

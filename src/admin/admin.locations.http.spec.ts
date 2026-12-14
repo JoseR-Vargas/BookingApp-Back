@@ -13,14 +13,16 @@ import { AdminController } from './admin.controller';
 import { CountAffectedBookingsUseCase } from '../admin/application/use-cases/count-affected-bookings.use-case';
 import { MongoUpcomingBookingsReader } from '../admin/infrastructure/mongo-upcoming-bookings.reader';
 import { ScheduleImpactService } from './schedule-impact';
+import {
+  adminAuthTestProviders,
+  adminSessionCookie,
+} from '../auth/admin-session.testing';
 
 /** Admin locations over HTTP with in-memory models (S6, S7). */
 describe('Admin locations HTTP contract', () => {
-  const KEY = 'locations-test-key';
-  const auth = { Authorization: `Bearer ${KEY}` };
+  const auth: { Cookie?: string } = {};
   let app: INestApplication;
   let fake: ReturnType<typeof createFakeCatalog>;
-  let saved: string | undefined;
 
   const http = () => request(app.getHttpServer());
 
@@ -34,8 +36,6 @@ describe('Admin locations HTTP contract', () => {
   });
 
   beforeEach(async () => {
-    saved = process.env.ADMIN_API_KEY;
-    process.env.ADMIN_API_KEY = KEY;
     fake = createFakeCatalog();
     await fake.catalog.onModuleInit();
     const bookings = createFakeModel([
@@ -56,6 +56,7 @@ describe('Admin locations HTTP contract', () => {
         ...CATALOG_ROUTE_CONTROLLERS,
       ],
       providers: [
+        ...adminAuthTestProviders(),
         ...fake.providers,
         {
           provide: ScheduleImpactService,
@@ -71,12 +72,11 @@ describe('Admin locations HTTP contract', () => {
     app.useGlobalFilters(new DomainErrorFilter());
     app.setGlobalPrefix('api');
     await app.init();
+    auth.Cookie = await adminSessionCookie(app);
   });
 
   afterEach(async () => {
     await app.close();
-    if (saved === undefined) delete process.env.ADMIN_API_KEY;
-    else process.env.ADMIN_API_KEY = saved;
   });
 
   const createCentro = () =>

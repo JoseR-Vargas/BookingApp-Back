@@ -8,7 +8,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { currentBusinessDate } from '../../../admin/schedule-impact';
-import { AdminKeyGuard } from '../../../auth/admin-key.guard';
+import { AdminAuthGuard } from '../../../auth/admin-auth.guard';
 import { Roles } from '../../../auth/infrastructure/http/roles.decorator';
 import { respond } from '../../../shared/infrastructure/http/respond';
 import { CreateServiceUseCase } from '../../application/use-cases/services/create-service.use-case';
@@ -23,7 +23,7 @@ import {
 
 /** Service endpoints of the admin panel, all behind the admin key. */
 @Controller('admin/services')
-@UseGuards(AdminKeyGuard)
+@UseGuards(AdminAuthGuard)
 @Roles('owner')
 export class ServicesAdminController {
   constructor(

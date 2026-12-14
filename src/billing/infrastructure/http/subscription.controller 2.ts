@@ -8,7 +8,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { AdminKeyGuard } from '../../../auth/admin-key.guard';
+import { AdminAuthGuard } from '../../../auth/admin-auth.guard';
 import type { AdminRequest } from '../../../auth/infrastructure/http/admin-actor';
 import { Roles } from '../../../auth/infrastructure/http/roles.decorator';
 import { respond } from '../../../shared/infrastructure/http/respond';
@@ -39,7 +39,7 @@ export interface SubscriptionState {
  * the plan: reading it, contracting, canceling and resuming.
  */
 @Controller('admin/subscription')
-@UseGuards(AdminKeyGuard)
+@UseGuards(AdminAuthGuard)
 @Roles('owner')
 export class SubscriptionController {
   constructor(

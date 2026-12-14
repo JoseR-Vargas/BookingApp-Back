@@ -4,6 +4,11 @@
  */
 import { Provider } from '@nestjs/common';
 import { CLOCK, Clock } from '../shared/application/clock.port';
+import { SlidingWindowRateLimiter } from '../shared/infrastructure/rate-limit/sliding-window-rate-limiter';
+import {
+  ADMIN_LOGIN_EMAIL_LIMIT,
+  ADMIN_LOGIN_EMAIL_LIMITER,
+} from './application/ports/admin-login-limiter.port';
 import { ADMIN_SESSION_READER } from './application/ports/admin-session.reader';
 import { ADMIN_SESSION_WRITER } from './application/ports/admin-session.writer';
 import { ADMIN_USER_READER } from './application/ports/admin-user.reader';
@@ -57,6 +62,10 @@ export function inMemoryAuthProviders(
     { provide: PASSWORD_HASHER, useClass: ScryptPasswordHasher },
     { provide: SESSION_TOKENS, useClass: NodeSessionTokens },
     { provide: CLOCK, useValue: clock },
+    {
+      provide: ADMIN_LOGIN_EMAIL_LIMITER,
+      useValue: new SlidingWindowRateLimiter(clock, ADMIN_LOGIN_EMAIL_LIMIT),
+    },
     ...AUTH_USE_CASES,
   ];
 }

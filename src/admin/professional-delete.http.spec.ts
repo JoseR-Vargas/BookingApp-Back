@@ -12,6 +12,10 @@ import {
 } from '../catalog/catalog.testing';
 import { AdminController } from './admin.controller';
 import { ScheduleImpactService, currentBusinessDate } from './schedule-impact';
+import {
+  adminAuthTestProviders,
+  adminSessionCookie,
+} from '../auth/admin-session.testing';
 
 const professional = (id: string, name: string) => ({
   id,
@@ -52,10 +56,8 @@ const PAST = '2000-01-01';
 
 /** Permanent delete over HTTP with in-memory models. */
 describe('DELETE /api/admin/professionals/:id/permanent', () => {
-  const KEY = 'delete-test-key';
-  const auth = { Authorization: `Bearer ${KEY}` };
+  const auth: { Cookie?: string } = {};
   let app: INestApplication;
-  let saved: string | undefined;
   let professionals: FakeModel;
   let services: FakeModel;
   let bookings: FakeModel;
@@ -85,6 +87,7 @@ describe('DELETE /api/admin/professionals/:id/permanent', () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [AdminController, ...CATALOG_ROUTE_CONTROLLERS],
       providers: [
+        ...adminAuthTestProviders(),
         ...fake.useCaseProviders,
         { provide: CatalogService, useValue: {} },
         { provide: CatalogAdminService, useValue: fake.admin },
@@ -95,17 +98,13 @@ describe('DELETE /api/admin/professionals/:id/permanent', () => {
     app.useGlobalFilters(new DomainErrorFilter());
     app.setGlobalPrefix('api');
     await app.init();
+    auth.Cookie = await adminSessionCookie(app);
   }
 
-  beforeEach(() => {
-    saved = process.env.ADMIN_API_KEY;
-    process.env.ADMIN_API_KEY = KEY;
-  });
+  beforeEach(() => {});
 
   afterEach(async () => {
     await app.close();
-    if (saved === undefined) delete process.env.ADMIN_API_KEY;
-    else process.env.ADMIN_API_KEY = saved;
   });
 
   const del = (id = 'ana') =>

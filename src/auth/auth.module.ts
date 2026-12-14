@@ -2,6 +2,14 @@ import { Global, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { CLOCK } from '../shared/application/clock.port';
 import { SystemClock } from '../shared/infrastructure/system.clock';
+import {
+  RateLimitStoreModule,
+  mongoRateLimiterProvider,
+} from '../shared/infrastructure/rate-limit/rate-limit-store.module';
+import {
+  ADMIN_LOGIN_EMAIL_LIMIT,
+  ADMIN_LOGIN_EMAIL_LIMITER,
+} from './application/ports/admin-login-limiter.port';
 import { AdminSessionController } from './admin-session.controller';
 import { ADMIN_SESSION_READER } from './application/ports/admin-session.reader';
 import { ADMIN_SESSION_WRITER } from './application/ports/admin-session.writer';
@@ -36,7 +44,7 @@ import { MongoAdminUserRepository } from './infrastructure/persistence/mongo/mon
 
 /**
  * Composition root of the admin accounts (spec 20): the only place where ports
- * are bound to adapters. It is global because `AdminKeyGuard`, used by the
+ * are bound to adapters. It is global because `AdminAuthGuard`, used by the
  * controllers of other modules, needs the session use case.
  */
 @Global()
@@ -46,6 +54,8 @@ import { MongoAdminUserRepository } from './infrastructure/persistence/mongo/mon
     TenancyModule,
     // ... and its plan (spec 23).
     BillingModule,
+    // The failed logins per email count in MongoDB (spec 41).
+    RateLimitStoreModule,
     MongooseModule.forFeature([
       { name: AdminUserRecord.name, schema: AdminUserSchema },
       { name: AdminSessionRecord.name, schema: AdminSessionSchema },
@@ -66,6 +76,10 @@ import { MongoAdminUserRepository } from './infrastructure/persistence/mongo/mon
     { provide: PASSWORD_HASHER, useClass: ScryptPasswordHasher },
     { provide: SESSION_TOKENS, useClass: NodeSessionTokens },
     { provide: CLOCK, useClass: SystemClock },
+    mongoRateLimiterProvider(ADMIN_LOGIN_EMAIL_LIMITER, () => ({
+      scope: 'admin-login-email',
+      ...ADMIN_LOGIN_EMAIL_LIMIT,
+    })),
     LoginAdminUseCase,
     LogoutAdminUseCase,
     AuthenticateAdminSessionUseCase,

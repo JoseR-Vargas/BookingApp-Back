@@ -8,7 +8,6 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { AuthenticateAdminSessionUseCase } from '../auth/application/use-cases/authenticate-admin-session.use-case';
-import { EnvAdminCredentials } from '../auth/infrastructure/env-admin-credentials';
 import { readSessionToken } from '../auth/infrastructure/http/session-cookie';
 import {
   TENANT_CONTEXT,
@@ -37,8 +36,6 @@ export class BookingsGateway
   @WebSocketServer()
   server: Server;
 
-  private readonly credentials = new EnvAdminCredentials();
-
   constructor(
     @Optional() private readonly tenants?: TenantService,
     @Optional()
@@ -49,9 +46,10 @@ export class BookingsGateway
   ) {}
 
   /**
-   * The handshake needs the admin credentials and names the business
-   * (`auth: { key, username, tenant }`). Without valid credentials the socket
-   * is refused; a valid one joins the room of its business only.
+   * The handshake names the business (`auth: { tenant }`) and carries the
+   * session cookie of an account of that business. Without a valid session
+   * the socket is refused; a valid one joins the room of its business only.
+   * There is no shared key any more (spec 41): `auth.key` is ignored.
    */
   afterInit(server: Server): void {
     server.use((socket, next) => {
@@ -74,21 +72,19 @@ export class BookingsGateway
     if (!resolved.ok) throw new Error('Unauthorized');
     const tenant = resolved.value;
 
-    // The shared key, or the cookie session of an account of that business.
-    if (!this.credentials.isValid(text(auth.key), text(auth.username))) {
-      const token = readSessionToken(socket.handshake?.headers?.cookie);
-      const valid =
-        token !== undefined &&
-        this.sessions !== undefined &&
-        this.scope !== undefined &&
-        (
-          await this.scope.run(
-            { id: tenant.id, slug: tenant.slug, isDefault: tenant.isDefault },
-            () => this.sessions!.execute(token),
-          )
-        ).ok;
-      if (!valid) throw new Error('Unauthorized');
-    }
+    // Only the cookie session of an account of that business.
+    const token = readSessionToken(socket.handshake?.headers?.cookie);
+    const valid =
+      token !== undefined &&
+      this.sessions !== undefined &&
+      this.scope !== undefined &&
+      (
+        await this.scope.run(
+          { id: tenant.id, slug: tenant.slug, isDefault: tenant.isDefault },
+          () => this.sessions!.execute(token),
+        )
+      ).ok;
+    if (!valid) throw new Error('Unauthorized');
     await socket.join(tenantRoom(tenant.id));
   }
 

@@ -1,7 +1,16 @@
-import { Controller, Get, INestApplication, Post } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  INestApplication,
+  Logger,
+  Post,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
-import { PUBLIC_RATE_LIMITER } from '../../application/rate-limiter.port';
+import {
+  PUBLIC_RATE_LIMITER,
+  RateLimiter,
+} from '../../application/rate-limiter.port';
 import { UseGuards } from '@nestjs/common';
 import { SlidingWindowRateLimiter } from '../rate-limit/sliding-window-rate-limiter';
 import {
@@ -36,21 +45,20 @@ describe('PublicRateLimitGuard', () => {
   let app: INestApplication;
   let now: number;
 
-  const build = async (withLimiter: boolean) => {
+  const build = async (withLimiter: boolean | RateLimiter) => {
+    const limiter =
+      withLimiter === true
+        ? new SlidingWindowRateLimiter(
+            { now: () => new Date(now) },
+            { max: 2, windowMs: 60_000 },
+          )
+        : withLimiter;
     const moduleRef = await Test.createTestingModule({
       controllers: [LimitedController, FreeController],
       providers: [
         PublicRateLimitGuard,
-        ...(withLimiter
-          ? [
-              {
-                provide: PUBLIC_RATE_LIMITER,
-                useValue: new SlidingWindowRateLimiter(
-                  { now: () => new Date(now) },
-                  { max: 2, windowMs: 60_000 },
-                ),
-              },
-            ]
+        ...(limiter
+          ? [{ provide: PUBLIC_RATE_LIMITER, useValue: limiter }]
           : []),
       ],
     }).compile();
@@ -62,7 +70,10 @@ describe('PublicRateLimitGuard', () => {
   beforeEach(() => {
     now = Date.parse('2026-11-26T10:00:00Z');
   });
-  afterEach(() => app.close());
+  afterEach(async () => {
+    await app.close();
+    jest.restoreAllMocks();
+  });
 
   it('answers 429 with the exact message past the limit, shared by every guarded route', async () => {
     await build(true);
@@ -103,5 +114,21 @@ describe('PublicRateLimitGuard', () => {
     await build(false);
     const http = request(app.getHttpServer());
     for (let i = 0; i < 5; i++) await http.get('/api/limited').expect(200);
+  });
+
+  it('lets the request pass and logs it when the counter cannot be reached (MongoDB down)', async () => {
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    await build({
+      tryConsume: () => Promise.reject(new Error('mongo is down')),
+      retryAfter: () => Promise.reject(new Error('mongo is down')),
+    });
+    const http = request(app.getHttpServer());
+    await http.get('/api/limited').expect(200);
+    await http.post('/api/limited').expect(201);
+    expect(warn).toHaveBeenCalledWith(
+      'Rate limiter unavailable, request allowed: mongo is down',
+    );
   });
 });

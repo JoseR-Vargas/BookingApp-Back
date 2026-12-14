@@ -182,14 +182,15 @@ describe('BookingsGateway', () => {
   });
 
   describe('handshake', () => {
-    const OLD = { ...process.env };
-    afterEach(() => {
-      process.env = { ...OLD };
-    });
-
-    const socketWith = (auth: Record<string, unknown>) => {
+    const socketWith = (auth: Record<string, unknown>, cookie?: string) => {
       const join = jest.fn().mockResolvedValue(undefined);
-      return { socket: { handshake: { auth }, join } as any, join };
+      return {
+        socket: {
+          handshake: { auth, headers: cookie ? { cookie } : {} },
+          join,
+        } as any,
+        join,
+      };
     };
     const tenants = {
       resolve: jest.fn((slug: string) =>
@@ -204,39 +205,13 @@ describe('BookingsGateway', () => {
       ),
     };
 
-    const run = async (auth: Record<string, unknown>) => {
-      process.env.ADMIN_API_KEY = 'secret';
-      delete process.env.ADMIN_USERNAME;
-      const g = new BookingsGateway(tenants as any, undefined);
-      let middleware!: (s: any, n: (e?: Error) => void) => void;
-      g.afterInit({ use: (fn: any) => (middleware = fn) } as any);
-      const { socket, join } = socketWith(auth);
-      const error = await new Promise<Error | undefined>((resolve) =>
-        middleware(socket, resolve),
-      );
-      return { error, join };
-    };
-
-    it('refuses a socket without valid credentials', async () => {
-      const { error, join } = await run({ key: 'wrong' });
-      expect(error?.message).toBe('Unauthorized');
-      expect(join).not.toHaveBeenCalled();
-    });
-
-    it('joins the default business when none is named', async () => {
-      const { error, join } = await run({ key: 'secret' });
-      expect(error).toBeUndefined();
-      expect(join).toHaveBeenCalledWith(tenantRoom('tenant-main'));
-    });
-
-    it('joins the room of the named business', async () => {
-      const { join } = await run({ key: 'secret', tenant: 'sur' });
-      expect(join).toHaveBeenCalledWith(tenantRoom('tenant-sur'));
-    });
-
-    it('accepts the cookie session of an account of that business', async () => {
-      process.env.ADMIN_API_KEY = 'secret';
-      const sessions = { execute: jest.fn().mockResolvedValue({ ok: true }) };
+    /** Runs the handshake; the session use case accepts only the token `tok123`. */
+    const run = async (auth: Record<string, unknown>, cookie?: string) => {
+      const sessions = {
+        execute: jest.fn((token: string) =>
+          Promise.resolve({ ok: token === 'tok123' }),
+        ),
+      };
       const scope = { run: jest.fn((_t: unknown, fn: () => unknown) => fn()) };
       const g = new BookingsGateway(
         tenants as any,
@@ -246,10 +221,43 @@ describe('BookingsGateway', () => {
       );
       let middleware!: (s: any, n: (e?: Error) => void) => void;
       g.afterInit({ use: (fn: any) => (middleware = fn) } as any);
-      const { socket, join } = socketWith({ tenant: 'sur' });
-      socket.handshake.headers = { cookie: 'admin_session=tok123' };
+      const { socket, join } = socketWith(auth, cookie);
       const error = await new Promise<Error | undefined>((resolve) =>
         middleware(socket, resolve),
+      );
+      return { error, join, sessions };
+    };
+
+    it('refuses a socket without a session', async () => {
+      const { error, join } = await run({ tenant: 'sur' });
+      expect(error?.message).toBe('Unauthorized');
+      expect(join).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [{ key: 'secret' }],
+      [{ key: 'secret', tenant: 'sur' }],
+      [{ key: 'secret', username: 'admin', tenant: 'sur' }],
+      [{ token: 'Bearer secret', tenant: 'sur' }],
+    ])(
+      'refuses a socket that sends a key instead of a session: %j',
+      async (auth) => {
+        const { error, join } = await run(auth);
+        expect(error?.message).toBe('Unauthorized');
+        expect(join).not.toHaveBeenCalled();
+      },
+    );
+
+    it('joins the default business when none is named', async () => {
+      const { error, join } = await run({}, 'admin_session=tok123');
+      expect(error).toBeUndefined();
+      expect(join).toHaveBeenCalledWith(tenantRoom('tenant-main'));
+    });
+
+    it('accepts the cookie session of an account of that business and joins its room', async () => {
+      const { error, join, sessions } = await run(
+        { tenant: 'sur' },
+        'admin_session=tok123',
       );
       expect(error).toBeUndefined();
       expect(sessions.execute).toHaveBeenCalledWith('tok123');
@@ -257,28 +265,13 @@ describe('BookingsGateway', () => {
     });
 
     it('refuses a cookie session that is not valid', async () => {
-      process.env.ADMIN_API_KEY = 'secret';
-      const sessions = { execute: jest.fn().mockResolvedValue({ ok: false }) };
-      const scope = { run: jest.fn((_t: unknown, fn: () => unknown) => fn()) };
-      const g = new BookingsGateway(
-        tenants as any,
-        undefined,
-        scope as any,
-        sessions as any,
-      );
-      let middleware!: (s: any, n: (e?: Error) => void) => void;
-      g.afterInit({ use: (fn: any) => (middleware = fn) } as any);
-      const { socket, join } = socketWith({ tenant: 'sur' });
-      socket.handshake.headers = { cookie: 'admin_session=bad' };
-      const error = await new Promise<Error | undefined>((resolve) =>
-        middleware(socket, resolve),
-      );
+      const { error, join } = await run({ tenant: 'sur' }, 'admin_session=bad');
       expect(error?.message).toBe('Unauthorized');
       expect(join).not.toHaveBeenCalled();
     });
 
     it('refuses an unknown business', async () => {
-      const { error } = await run({ key: 'secret', tenant: 'nope' });
+      const { error } = await run({ tenant: 'nope' }, 'admin_session=tok123');
       expect(error?.message).toBe('Unauthorized');
     });
   });

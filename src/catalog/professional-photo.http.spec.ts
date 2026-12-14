@@ -11,6 +11,10 @@ import {
   createFakeCatalog,
   CATALOG_ROUTE_CONTROLLERS,
 } from './catalog.testing';
+import {
+  adminAuthTestProviders,
+  adminSessionCookie,
+} from '../auth/admin-session.testing';
 
 const PHOTO_ERROR = 'La foto debe ser PNG, JPG o WebP de hasta 200 KB.';
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -44,19 +48,15 @@ interface Json {
 
 /** Public + admin HTTP contract of the professional photo, in-memory models. */
 describe('Professional photo HTTP contract', () => {
-  const KEY = 'photo-test-key';
-  const auth = { Authorization: `Bearer ${KEY}` };
+  const auth: { Cookie?: string } = {};
   let app: INestApplication;
   let professionals: FakeModel;
-  let saved: string | undefined;
 
   const server = () => request(app.getHttpServer() as Server);
   const stored = (id: string) =>
     professionals.docs.find((doc) => doc.id === id) as StoredDoc | undefined;
 
   beforeEach(async () => {
-    saved = process.env.ADMIN_API_KEY;
-    process.env.ADMIN_API_KEY = KEY;
     const fake = createFakeCatalog();
     await fake.catalog.onModuleInit();
     professionals = fake.professionalModel;
@@ -73,6 +73,7 @@ describe('Professional photo HTTP contract', () => {
         ...CATALOG_ROUTE_CONTROLLERS,
       ],
       providers: [
+        ...adminAuthTestProviders(),
         ...fake.providers,
         { provide: ScheduleImpactService, useValue: {} },
       ],
@@ -81,12 +82,11 @@ describe('Professional photo HTTP contract', () => {
     app.useGlobalFilters(new DomainErrorFilter());
     app.setGlobalPrefix('api');
     await app.init();
+    auth.Cookie = await adminSessionCookie(app);
   });
 
   afterEach(async () => {
     await app.close();
-    if (saved === undefined) delete process.env.ADMIN_API_KEY;
-    else process.env.ADMIN_API_KEY = saved;
   });
 
   const urlOf = (json: Json, id: string) =>
@@ -164,7 +164,7 @@ describe('Professional photo HTTP contract', () => {
   });
 
   describe('PUT /api/admin/professionals/:id/photo', () => {
-    it('requires the admin key', async () => {
+    it('requires an admin session', async () => {
       await server()
         .put('/api/admin/professionals/maria-lopez/photo')
         .send({ dataUrl: VALID })
@@ -233,7 +233,7 @@ describe('Professional photo HTTP contract', () => {
   });
 
   describe('DELETE /api/admin/professionals/:id/photo', () => {
-    it('requires the admin key', async () => {
+    it('requires an admin session', async () => {
       await server()
         .delete('/api/admin/professionals/alex-garcia/photo')
         .expect(401);

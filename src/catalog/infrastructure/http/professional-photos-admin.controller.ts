@@ -6,7 +6,7 @@ import {
   Put,
   UseGuards,
 } from '@nestjs/common';
-import { AdminKeyGuard } from '../../../auth/admin-key.guard';
+import { AdminAuthGuard } from '../../../auth/admin-auth.guard';
 import { Roles } from '../../../auth/infrastructure/http/roles.decorator';
 import { respond } from '../../../shared/infrastructure/http/respond';
 import { RemoveProfessionalPhotoUseCase } from '../../application/use-cases/professionals/remove-professional-photo.use-case';
@@ -16,7 +16,7 @@ import { parseProfessionalPhotoInput } from './professional.input';
 
 /** Photo endpoints of a professional in the admin panel, behind the admin key. */
 @Controller('admin/professionals')
-@UseGuards(AdminKeyGuard)
+@UseGuards(AdminAuthGuard)
 @Roles('owner')
 export class ProfessionalPhotosAdminController {
   constructor(

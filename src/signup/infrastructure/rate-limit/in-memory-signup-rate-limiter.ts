@@ -12,8 +12,8 @@ export const DEFAULT_SIGNUP_LIMIT: RateLimit = {
 };
 
 /**
- * The signup limiter: the shared sliding window (spec 22) with the limit of
- * spec 21. With several instances each one counts on its own.
+ * The signup limiter in memory: the shared sliding window (spec 22) with the
+ * limit of spec 21. FOR UNIT TESTS ONLY (spec 41): production counts in MongoDB.
  */
 export class InMemorySignupRateLimiter implements SignupRateLimiter {
   private readonly window: SlidingWindowRateLimiter;
@@ -22,7 +22,11 @@ export class InMemorySignupRateLimiter implements SignupRateLimiter {
     this.window = new SlidingWindowRateLimiter(clock, limit);
   }
 
-  tryConsume(key: string): boolean {
+  tryConsume(key: string): Promise<boolean> {
     return this.window.tryConsume(key);
+  }
+
+  retryAfter(key: string): Promise<number> {
+    return this.window.retryAfter(key);
   }
 }

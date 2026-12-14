@@ -1,5 +1,5 @@
 import { GUARDS_METADATA } from '@nestjs/common/constants';
-import { AdminKeyGuard } from '../../../auth/admin-key.guard';
+import { AdminAuthGuard } from '../../../auth/admin-auth.guard';
 import { DomainError } from '../../../shared/domain/domain-error';
 import { err, ok } from '../../../shared/domain/result';
 import { WeeklySchedule } from '../../../shared/domain/schedule/schedule';
@@ -46,10 +46,10 @@ describe('ScheduleAdminController', () => {
     );
   });
 
-  it('is protected by AdminKeyGuard and mounted under /admin', () => {
+  it('is protected by AdminAuthGuard and mounted under /admin', () => {
     expect(
       Reflect.getMetadata(GUARDS_METADATA, ScheduleAdminController),
-    ).toEqual([AdminKeyGuard]);
+    ).toEqual([AdminAuthGuard]);
     expect(Reflect.getMetadata('path', ScheduleAdminController)).toBe('admin');
   });
 

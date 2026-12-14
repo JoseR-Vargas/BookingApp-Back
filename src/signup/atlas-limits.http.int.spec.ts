@@ -2,8 +2,6 @@
 // storage quota of a new business, the availability cache with its
 // invalidation, and the 429 of the public routes.
 process.env.MONGO_URI = 'mongodb://localhost:27018/booking_atlas_int_test';
-process.env.ADMIN_API_KEY = 'atlas-int-key';
-process.env.ADMIN_USERNAME = '';
 process.env.SIGNUP_RATE_LIMIT_MAX = '100';
 process.env.PUBLIC_RATE_LIMIT_PER_MINUTE = '40';
 delete process.env.GMAIL_USER;
@@ -14,6 +12,7 @@ import { Test } from '@nestjs/testing';
 import { Connection } from 'mongoose';
 import * as request from 'supertest';
 import { AppModule } from '../app.module';
+import { adminSessionCookie } from '../auth/admin-session.testing';
 import { configureApp } from '../main';
 import { TenantService } from '../tenancy/application/tenant.service';
 
@@ -129,11 +128,14 @@ describe('Atlas limits (integration)', () => {
     });
   }, 30000);
 
-  it('the default business has no cap: storage is null and the key answer stays { ok: true }', async () => {
-    const key = { Authorization: 'Bearer atlas-int-key' };
-    expect((await http().get('/api/admin/session').set(key)).body).toEqual({
-      ok: true,
-    });
+  it('the default business has no cap: storage is null in an account session', async () => {
+    const tenant = await tenants().findOne({ isDefault: true });
+    const cookie = await adminSessionCookie(app, tenant!.slug as string);
+    const res = await http()
+      .get('/api/admin/session')
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(res.body).toMatchObject({ ok: true, storage: null });
   });
 
   it('warns near the cap and refuses new bookings and photos at 100 %', async () => {

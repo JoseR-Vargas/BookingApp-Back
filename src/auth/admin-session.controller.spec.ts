@@ -1,5 +1,5 @@
 import { GUARDS_METADATA } from '@nestjs/common/constants';
-import { AdminKeyGuard } from './admin-key.guard';
+import { AdminAuthGuard } from './admin-auth.guard';
 import { ok } from '../shared/domain/result';
 import { GetTrialStatusUseCase } from '../tenancy/application/use-cases/get-trial-status.use-case';
 import { GetSubscriptionStatusUseCase } from '../billing/application/use-cases/get-subscription-status.use-case';
@@ -26,16 +26,6 @@ const trialOf = (status: TrialStatus | null) =>
 describe('AdminSessionController', () => {
   it('answers { ok: true } on GET /admin/session', () => {
     expect(new AdminSessionController().getSession()).toEqual({ ok: true });
-  });
-
-  it('keeps the key answer exactly { ok: true }, with no trial lookup', () => {
-    const execute = jest.fn();
-    const trial = { execute } as unknown as GetTrialStatusUseCase;
-    const controller = new AdminSessionController(trial);
-    expect(
-      controller.getSession({ headers: {}, adminActor: { kind: 'key' } }),
-    ).toEqual({ ok: true });
-    expect(execute).not.toHaveBeenCalled();
   });
 
   it('answers trial: null for an account of a business without a trial', async () => {
@@ -80,10 +70,10 @@ describe('AdminSessionController', () => {
     expect(JSON.stringify(body)).not.toContain('passwordHash');
   });
 
-  it('is protected by AdminKeyGuard', () => {
+  it('is protected by AdminAuthGuard', () => {
     expect(
       Reflect.getMetadata(GUARDS_METADATA, AdminSessionController),
-    ).toEqual([AdminKeyGuard]);
+    ).toEqual([AdminAuthGuard]);
   });
 
   it('is mounted under /admin/session', () => {
@@ -134,17 +124,6 @@ describe('AdminSessionController storage (spec 22)', () => {
         level: 'warning',
       },
     });
-  });
-
-  it('keeps the key answer exactly { ok: true }, with no storage lookup', () => {
-    const execute = jest.fn();
-    const controller = new AdminSessionController(undefined, {
-      execute,
-    } as unknown as GetStorageStatusUseCase);
-    expect(
-      controller.getSession({ headers: {}, adminActor: { kind: 'key' } }),
-    ).toEqual({ ok: true });
-    expect(execute).not.toHaveBeenCalled();
   });
 });
 
@@ -210,17 +189,6 @@ describe('AdminSessionController plan (spec 23)', () => {
         usage: { professionals: 2, locations: 1, bookingsThisMonth: 40 },
       },
     });
-  });
-
-  it('keeps the key answer exactly { ok: true }, with no plan lookup', () => {
-    const execute = jest.fn();
-    const controller = new AdminSessionController(undefined, undefined, {
-      execute,
-    } as unknown as GetSubscriptionStatusUseCase);
-    expect(
-      controller.getSession({ headers: {}, adminActor: { kind: 'key' } }),
-    ).toEqual({ ok: true });
-    expect(execute).not.toHaveBeenCalled();
   });
 
   it('leaves the plan out where the use case is not wired (as storage)', async () => {

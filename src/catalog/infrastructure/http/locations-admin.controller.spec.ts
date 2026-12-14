@@ -1,5 +1,5 @@
 import { GUARDS_METADATA } from '@nestjs/common/constants';
-import { AdminKeyGuard } from '../../../auth/admin-key.guard';
+import { AdminAuthGuard } from '../../../auth/admin-auth.guard';
 import { DomainError } from '../../../shared/domain/domain-error';
 import { err, ok } from '../../../shared/domain/result';
 import { SCHEDULE } from '../../catalog.config';
@@ -40,10 +40,10 @@ describe('LocationsAdminController', () => {
     controller = new LocationsAdminController(create as never, update as never);
   });
 
-  it('is protected by AdminKeyGuard and mounted under /admin/locations', () => {
+  it('is protected by AdminAuthGuard and mounted under /admin/locations', () => {
     expect(
       Reflect.getMetadata(GUARDS_METADATA, LocationsAdminController),
-    ).toEqual([AdminKeyGuard]);
+    ).toEqual([AdminAuthGuard]);
     expect(Reflect.getMetadata('path', LocationsAdminController)).toBe(
       'admin/locations',
     );
@@ -101,10 +101,10 @@ describe('PublicAvailabilityAdminController', () => {
     controller = new PublicAvailabilityAdminController(save as never);
   });
 
-  it('is protected by AdminKeyGuard and mounted under /admin/public-availability', () => {
+  it('is protected by AdminAuthGuard and mounted under /admin/public-availability', () => {
     expect(
       Reflect.getMetadata(GUARDS_METADATA, PublicAvailabilityAdminController),
-    ).toEqual([AdminKeyGuard]);
+    ).toEqual([AdminAuthGuard]);
     expect(Reflect.getMetadata('path', PublicAvailabilityAdminController)).toBe(
       'admin/public-availability',
     );

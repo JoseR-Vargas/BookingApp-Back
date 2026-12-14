@@ -1,8 +1,6 @@
 // The trial with a card against the real application and the integration database (spec 35): the
 // business is born closed, the gateway's notice opens it, and the first charge makes it active.
 process.env.MONGO_URI = 'mongodb://localhost:27018/booking_card_int_test';
-process.env.ADMIN_API_KEY = 'card-int-key';
-process.env.ADMIN_USERNAME = '';
 process.env.SIGNUP_RATE_LIMIT_MAX = '1000';
 process.env.PAYMENT_GATEWAY = 'fake';
 process.env.PAYMENT_WEBHOOK_SECRET = 'card-int-secret';

@@ -1,7 +1,5 @@
 // The manifest of the app of a business against the real application and the integration database (spec 37).
 process.env.MONGO_URI = 'mongodb://localhost:27018/booking_manifest_int_test';
-process.env.ADMIN_API_KEY = 'manifest-int-key';
-process.env.ADMIN_USERNAME = '';
 process.env.PAYMENT_GATEWAY = 'fake';
 process.env.PAYMENT_WEBHOOK_SECRET = 'manifest-int-secret';
 

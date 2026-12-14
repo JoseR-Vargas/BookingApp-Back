@@ -1,5 +1,5 @@
 import { Controller, Get, UseGuards } from '@nestjs/common';
-import { AdminKeyGuard } from '../auth/admin-key.guard';
+import { AdminAuthGuard } from '../auth/admin-auth.guard';
 import { AdminCatalog, CatalogService } from '../catalog/catalog.service';
 
 /**
@@ -8,7 +8,7 @@ import { AdminCatalog, CatalogService } from '../catalog/catalog.service';
  * locations, schedules and the public availability settings).
  */
 @Controller('admin')
-@UseGuards(AdminKeyGuard)
+@UseGuards(AdminAuthGuard)
 export class AdminController {
   constructor(private readonly catalog: CatalogService) {}
 

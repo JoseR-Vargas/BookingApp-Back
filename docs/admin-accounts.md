@@ -1,8 +1,8 @@
 # Admin accounts (spec 20)
 
 Each business has its own admin accounts with a password and a role. The panel
-signs in with a session cookie; the shared `ADMIN_API_KEY` keeps working during
-the transition.
+signs in with a session cookie. Since spec 41 it is the only way in: the shared
+admin key was removed.
 
 ## Model
 
@@ -60,12 +60,17 @@ answers `401`. The legacy key counts as owner.
 | `POST /api/admin/users/:id/deactivate` | owner | revokes its sessions |
 | `PUT /api/admin/users/:id/password` | owner | `{password}`, revokes its sessions |
 
-## Legacy key
+## No shared key (spec 41)
 
-`AdminKeyGuard` still accepts `Authorization: Bearer <ADMIN_API_KEY>` (and
-`X-Admin-Username`), exactly as before. To turn it off for a business once it has
-its owner, list its slug in `ADMIN_KEY_DISABLED_TENANTS` (comma separated). The
-WebSocket handshake still uses the key (`BookingsGateway`).
+`AdminAuthGuard` accepts only the session cookie of an account of the business.
+An `Authorization: Bearer …` header never authenticates (401). The WebSocket
+handshake (`BookingsGateway`) also accepts only the session cookie.
+
+The failed logins of `POST /api/admin/session` are limited to 5 per email
+(trimmed, lowercase) every 15 minutes, counted in the `rate_limits` collection.
+Past the limit it answers 429 with `Retry-After` and
+`Demasiados intentos. Probá de nuevo en unos minutos.`, whether the email exists
+or not. When the counter cannot be reached the login answers 503.
 
 ## Bootstrap
 

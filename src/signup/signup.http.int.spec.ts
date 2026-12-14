@@ -3,8 +3,6 @@ import { TENANT_ACCESS_GATE } from '../tenancy/application/ports/tenant-access-g
 // (spec 21): the business it creates, the trial, the block of new bookings and
 // the compensation of a signup that fails halfway.
 process.env.MONGO_URI = 'mongodb://localhost:27018/booking_signup_int_test';
-process.env.ADMIN_API_KEY = 'signup-int-key';
-process.env.ADMIN_USERNAME = '';
 process.env.SIGNUP_RATE_LIMIT_MAX = '100';
 delete process.env.GMAIL_USER; // the welcome mail is only a warning
 
@@ -14,6 +12,7 @@ import { Test } from '@nestjs/testing';
 import { Connection, Types } from 'mongoose';
 import * as request from 'supertest';
 import { AppModule } from '../app.module';
+import { adminSessionCookie } from '../auth/admin-session.testing';
 import { configureApp } from '../main';
 import { CatalogSeeder } from '../catalog/infrastructure/persistence/mongo/catalog.seeder';
 import {
@@ -27,7 +26,6 @@ import {
 import { TenantService } from '../tenancy/application/tenant.service';
 import { SCOPED_COLLECTIONS } from '../tenancy/infrastructure/migration/tenant-migration';
 
-const KEY = { Authorization: 'Bearer signup-int-key' };
 const PASSWORD = 'a-long-password';
 const LIMIT_MESSAGE = 'Este negocio alcanzó el límite de su prueba.';
 
@@ -189,13 +187,12 @@ describe('Business signup (integration)', () => {
       .set('X-Tenant', 'sur-viejo')
       .set('Cookie', created.cookie)
       .expect(401);
-    // The legacy key answer is exactly what it always was.
-    const keyed = await http()
+    // A Bearer token opens nothing: the shared key is gone (spec 41).
+    await http()
       .get('/api/admin/session')
       .set('X-Tenant', 'sur-viejo')
-      .set(KEY)
-      .expect(200);
-    expect(keyed.body).toEqual({ ok: true });
+      .set('Authorization', 'Bearer anything')
+      .expect(401);
   });
 
   it('a business without a trial (the default one) has trial: null in an account session', async () => {
@@ -204,18 +201,12 @@ describe('Business signup (integration)', () => {
     await scope.run({ id: String(old!._id), slug: 'sur-viejo' }, async () => {
       await app.get(CatalogSeeder).seedBase();
     });
-    // An owner of the old business: use the signup's own use case via the HTTP key route.
-    await http()
-      .post('/api/admin/users')
-      .set('X-Tenant', 'sur-viejo')
-      .set(KEY)
-      .send({
-        email: 'dueno@example.com',
-        name: 'Dueño',
-        password: PASSWORD,
-        role: 'owner',
-      })
-      .expect(201);
+    // An owner of the old business, created with the application's own use case.
+    await adminSessionCookie(app, 'sur-viejo', {
+      email: 'dueno@example.com',
+      name: 'Dueño',
+      password: PASSWORD,
+    });
     const login = await http()
       .post('/api/admin/session')
       .set('X-Tenant', 'sur-viejo')

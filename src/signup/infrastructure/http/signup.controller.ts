@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Inject,
   Ip,
+  Logger,
   Req,
   Post,
   Res,
@@ -22,6 +23,7 @@ import {
   isSecureRequest,
 } from '../../../auth/infrastructure/http/session-cookie';
 import { respond } from '../../../shared/infrastructure/http/respond';
+import { consumeOrUnavailable } from '../../../shared/infrastructure/http/rate-limit.edge';
 import {
   SIGNUP_RATE_LIMITER,
   SignupRateLimiter,
@@ -42,6 +44,8 @@ export const SIGNUP_RATE_LIMITED_MESSAGE =
  */
 @Controller('signup')
 export class SignupController {
+  private readonly logger = new Logger(SignupController.name);
+
   constructor(
     private readonly signUp: SignUpBusinessUseCase,
     @Inject(SIGNUP_RATE_LIMITER) private readonly limiter: SignupRateLimiter,
@@ -61,7 +65,10 @@ export class SignupController {
     user: PublicAdminUser;
     checkoutUrl?: string;
   }> {
-    if (!this.limiter.tryConsume(ip || 'unknown')) {
+    // A signup whose attempts cannot be counted fails closed with 503 (spec 41).
+    if (
+      !(await consumeOrUnavailable(this.limiter, ip || 'unknown', this.logger))
+    ) {
       throw new HttpException(
         SIGNUP_RATE_LIMITED_MESSAGE,
         HttpStatus.TOO_MANY_REQUESTS,

@@ -11,7 +11,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
-import { AdminKeyGuard } from '../../../auth/admin-key.guard';
+import { AdminAuthGuard } from '../../../auth/admin-auth.guard';
 import { Roles } from '../../../auth/infrastructure/http/roles.decorator';
 import { HandlePaymentWebhookUseCase } from '../../application/use-cases/handle-payment-webhook.use-case';
 import {
@@ -26,7 +26,7 @@ interface FakeCheckoutBody {
 }
 
 @Controller('admin/subscription')
-@UseGuards(AdminKeyGuard)
+@UseGuards(AdminAuthGuard)
 @Roles('owner')
 export class FakeCheckoutController {
   constructor(

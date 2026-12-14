@@ -9,6 +9,10 @@ import {
 } from './branding/infrastructure/http/branding-http.testing';
 import { InMemoryBrandingRepository } from './branding/infrastructure/persistence/in-memory/in-memory-branding.repository';
 import { configureApp } from './main';
+import {
+  adminAuthTestProviders,
+  adminSessionCookie,
+} from './auth/admin-session.testing';
 
 /** Reports what the body parser left on the request. */
 @Controller('echo')
@@ -34,31 +38,29 @@ const logoBody = (size: number) => ({
 
 /** The production HTTP setup of main.ts over in-memory providers. */
 describe('configureApp', () => {
-  const KEY = 'main-test-key';
-  const auth = { Authorization: `Bearer ${KEY}` };
+  const auth: { Cookie?: string } = {};
   let app: NestExpressApplication;
   let model: InMemoryBrandingRepository;
-  let saved: string | undefined;
 
   beforeAll(async () => {
-    saved = process.env.ADMIN_API_KEY;
-    process.env.ADMIN_API_KEY = KEY;
     model = new InMemoryBrandingRepository();
     const moduleRef = await Test.createTestingModule({
       controllers: [...BRANDING_CONTROLLERS, EchoController],
-      providers: inMemoryBrandingProviders(model),
+      providers: [
+        ...adminAuthTestProviders(),
+        ...inMemoryBrandingProviders(model),
+      ],
     }).compile();
     app = moduleRef.createNestApplication<NestExpressApplication>({
       rawBody: true,
     });
     configureApp(app);
     await app.init();
+    auth.Cookie = await adminSessionCookie(app);
   });
 
   afterAll(async () => {
     await app.close();
-    if (saved === undefined) delete process.env.ADMIN_API_KEY;
-    else process.env.ADMIN_API_KEY = saved;
   });
 
   it('accepts a 200 KB logo (a JSON body over the 100kb default)', async () => {
@@ -72,7 +74,8 @@ describe('configureApp', () => {
   });
 
   it('rejects a 201 KB logo with 400, not 413', async () => {
-    const before = structuredClone(model.docs);
+    // Serialized: `structuredClone` turns the stored Buffer into a Uint8Array.
+    const before = JSON.stringify(model.docs);
     const res = await request(app.getHttpServer())
       .put('/api/admin/branding/logo')
       .set(auth)
@@ -81,7 +84,7 @@ describe('configureApp', () => {
     expect(bodyOf(res).message).toBe(
       'El logo debe ser PNG, JPG o WebP de hasta 200 KB.',
     );
-    expect(model.docs).toEqual(before);
+    expect(JSON.stringify(model.docs)).toBe(before);
   });
 
   it('still rejects JSON bodies over 1mb with 413', async () => {

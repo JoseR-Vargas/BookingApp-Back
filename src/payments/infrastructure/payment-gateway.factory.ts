@@ -17,6 +17,10 @@ export const SUPPORTED_PAYMENT_GATEWAYS = ['fake', 'mercadopago'] as const;
 const DEV_WEBHOOK_SECRET = 'dev-only-fake-webhook-secret';
 const DEFAULT_FAKE_CHECKOUT_URL = 'http://localhost:5173/plan/fake-checkout';
 
+/** Logged at startup when production runs anything but Mercado Pago (spec 41). */
+export const PRODUCTION_WITHOUT_MERCADOPAGO =
+  'PAYMENT_GATEWAY is not "mercadopago" in production: paid plans cannot be charged';
+
 export interface GatewayDependencies {
   /** The network; the tests pass a fake. */
   http?: HttpPort;
@@ -40,6 +44,9 @@ export function selectPaymentGateway(
   deps: GatewayDependencies = {},
 ): PaymentGateway {
   const chosen = value(env, 'PAYMENT_GATEWAY') || 'fake';
+  if (env.NODE_ENV === 'production' && chosen !== 'mercadopago') {
+    deps.warn?.(PRODUCTION_WITHOUT_MERCADOPAGO);
+  }
   if (chosen === 'mercadopago') {
     return new MercadoPagoGateway({
       accessToken: required(env, 'MERCADOPAGO_ACCESS_TOKEN'),

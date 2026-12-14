@@ -1,5 +1,5 @@
 import { GUARDS_METADATA } from '@nestjs/common/constants';
-import { AdminKeyGuard } from '../auth/admin-key.guard';
+import { AdminAuthGuard } from '../auth/admin-auth.guard';
 import { AdminController } from './admin.controller';
 
 describe('AdminController', () => {
@@ -13,9 +13,9 @@ describe('AdminController', () => {
     controller = new AdminController(catalog as never);
   });
 
-  it('is protected by AdminKeyGuard and mounted under /admin', () => {
+  it('is protected by AdminAuthGuard and mounted under /admin', () => {
     expect(Reflect.getMetadata(GUARDS_METADATA, AdminController)).toEqual([
-      AdminKeyGuard,
+      AdminAuthGuard,
     ]);
     expect(Reflect.getMetadata('path', AdminController)).toBe('admin');
   });

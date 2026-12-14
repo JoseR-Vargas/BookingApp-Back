@@ -1,5 +1,5 @@
 import { GUARDS_METADATA } from '@nestjs/common/constants';
-import { AdminKeyGuard } from '../../../auth/admin-key.guard';
+import { AdminAuthGuard } from '../../../auth/admin-auth.guard';
 import { DomainError } from '../../../shared/domain/domain-error';
 import { err, ok } from '../../../shared/domain/result';
 import { ProfessionalNotFoundError } from '../../domain/catalog.errors';
@@ -49,10 +49,10 @@ describe('ProfessionalsAdminController', () => {
     );
   });
 
-  it('is protected by AdminKeyGuard and mounted under /admin/professionals', () => {
+  it('is protected by AdminAuthGuard and mounted under /admin/professionals', () => {
     expect(
       Reflect.getMetadata(GUARDS_METADATA, ProfessionalsAdminController),
-    ).toEqual([AdminKeyGuard]);
+    ).toEqual([AdminAuthGuard]);
     expect(Reflect.getMetadata('path', ProfessionalsAdminController)).toBe(
       'admin/professionals',
     );
@@ -143,10 +143,10 @@ describe('ProfessionalPhotosAdminController', () => {
     );
   });
 
-  it('is protected by AdminKeyGuard and mounted under /admin/professionals', () => {
+  it('is protected by AdminAuthGuard and mounted under /admin/professionals', () => {
     expect(
       Reflect.getMetadata(GUARDS_METADATA, ProfessionalPhotosAdminController),
-    ).toEqual([AdminKeyGuard]);
+    ).toEqual([AdminAuthGuard]);
     expect(Reflect.getMetadata('path', ProfessionalPhotosAdminController)).toBe(
       'admin/professionals',
     );

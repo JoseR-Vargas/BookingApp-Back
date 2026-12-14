@@ -3,7 +3,10 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
 import { DomainErrorFilter } from '../../../shared/infrastructure/http/domain-error.filter';
-import { SIGNUP_RATE_LIMITER } from '../../application/ports/signup-rate-limiter.port';
+import {
+  SIGNUP_RATE_LIMITER,
+  SignupRateLimiter,
+} from '../../application/ports/signup-rate-limiter.port';
 import { SignUpBusinessUseCase } from '../../application/use-cases/sign-up-business.use-case';
 import { buildSignup } from '../../signup.testing';
 import { InMemorySignupRateLimiter } from '../rate-limit/in-memory-signup-rate-limiter';
@@ -24,19 +27,24 @@ describe('POST /api/signup (in-memory adapters)', () => {
   let app: INestApplication;
   let signup: ReturnType<typeof buildSignup>;
   let now: number;
+  let limiter: SignupRateLimiter;
 
   beforeEach(async () => {
     now = Date.parse('2026-11-25T10:00:00Z');
     signup = buildSignup();
+    limiter = new InMemorySignupRateLimiter({
+      now: () => new Date(now),
+    });
     const moduleRef = await Test.createTestingModule({
       controllers: [SignupController],
       providers: [
         { provide: SignUpBusinessUseCase, useValue: signup.useCase },
         {
           provide: SIGNUP_RATE_LIMITER,
-          useValue: new InMemorySignupRateLimiter({
-            now: () => new Date(now),
-          }),
+          useValue: {
+            tryConsume: (key: string) => limiter.tryConsume(key),
+            retryAfter: (key: string) => limiter.retryAfter(key),
+          },
         },
       ],
     }).compile();
@@ -195,5 +203,19 @@ describe('POST /api/signup (in-memory adapters)', () => {
   it('counts the failed attempts too', async () => {
     for (let i = 0; i < 5; i++) await post(body({ email: 'bad' })).expect(400);
     await post().expect(429);
+  });
+
+  it('answers 503 and creates nothing when the attempts cannot be counted (MongoDB down)', async () => {
+    limiter = {
+      tryConsume: () => Promise.reject(new Error('mongo is down')),
+      retryAfter: () => Promise.reject(new Error('mongo is down')),
+    };
+    const res = await post();
+    expect(res.status).toBe(503);
+    expect(res.headers['set-cookie']).toBeUndefined();
+    expect((res.body as { message: string }).message).toBe(
+      'No pudimos verificar el inicio de sesión. Probá de nuevo en unos minutos.',
+    );
+    expect(signup.tenants.rows.map((t) => t.slug)).toEqual(['principal']);
   });
 });

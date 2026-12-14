@@ -3,7 +3,7 @@ import {
   ScheduleImpactService,
   currentBusinessDate,
 } from '../../../admin/schedule-impact';
-import { AdminKeyGuard } from '../../../auth/admin-key.guard';
+import { AdminAuthGuard } from '../../../auth/admin-auth.guard';
 import { Roles } from '../../../auth/infrastructure/http/roles.decorator';
 import { WeeklySchedule } from '../../../shared/domain/schedule/schedule';
 import { respond } from '../../../shared/infrastructure/http/respond';
@@ -23,7 +23,7 @@ interface ScheduleSaved {
  * counted so the UI can warn the admin.
  */
 @Controller('admin')
-@UseGuards(AdminKeyGuard)
+@UseGuards(AdminAuthGuard)
 @Roles('owner')
 export class ScheduleAdminController {
   constructor(
