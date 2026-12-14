@@ -10,7 +10,7 @@ import { PublicAvailabilityAdminController } from '../catalog/infrastructure/htt
 import { ScheduleAdminController } from '../catalog/infrastructure/http/schedule-admin.controller';
 import { ServicesAdminController } from '../catalog/infrastructure/http/services-admin.controller';
 import { SubscriptionController } from '../billing/infrastructure/http/subscription.controller';
-import { AdminKeyGuard } from './admin-key.guard';
+import { AdminAuthGuard } from './admin-auth.guard';
 import { AdminSessionController } from './admin-session.controller';
 import { AdminUsersController } from './infrastructure/http/admin-users.controller';
 import { allowedRoles } from './infrastructure/http/roles.decorator';
@@ -21,7 +21,7 @@ type Ctor = { prototype: object; name: string };
 function guardedRoutes(controller: Ctor): Record<string, string> {
   const classGuarded = (
     (Reflect.getMetadata(GUARDS_METADATA, controller) as unknown[]) ?? []
-  ).includes(AdminKeyGuard);
+  ).includes(AdminAuthGuard);
   const routes: Record<string, string> = {};
   for (const name of Object.getOwnPropertyNames(controller.prototype)) {
     const handler = (controller.prototype as Record<string, unknown>)[name];
@@ -34,7 +34,7 @@ function guardedRoutes(controller: Ctor): Record<string, string> {
       classGuarded ||
       (
         (Reflect.getMetadata(GUARDS_METADATA, handler) as unknown[]) ?? []
-      ).includes(AdminKeyGuard);
+      ).includes(AdminAuthGuard);
     if (!guarded) continue;
     routes[`${RequestMethod[method]} ${name}`] = allowedRoles(
       handler,

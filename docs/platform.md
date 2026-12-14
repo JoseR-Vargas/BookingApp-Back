@@ -5,7 +5,7 @@ is the API of the panel that shows every business of the installation, its
 state, its size and its use, and the actions the owner may do by hand.
 
 The panel is a section of the existing admin panel with **its own key**:
-`PLATFORM_API_KEY`. It is NOT the admin key of a business (`ADMIN_API_KEY`):
+`PLATFORM_API_KEY`. It is NOT the session of an admin account of a business:
 the two never open each other's routes, in either direction.
 
 ## The key

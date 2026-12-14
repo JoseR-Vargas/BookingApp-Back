@@ -107,3 +107,31 @@ describe('architecture: whatsapp is gone', () => {
     expect(offenders).toEqual([]);
   });
 });
+
+/**
+ * Every limiter of the application counts in MongoDB (spec 41). The in-memory
+ * limiters forget their counts on a cold start and count per instance, so they
+ * stay for unit tests only: no module file may bind them.
+ */
+describe('architecture: limiters count in MongoDB', () => {
+  const IN_MEMORY_LIMITER =
+    /\b(SlidingWindowRateLimiter|InMemorySignupRateLimiter)\b/;
+
+  const moduleFiles = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+      entry.isDirectory()
+        ? moduleFiles(join(dir, entry.name))
+        : /^[\w.-]+\.module\.ts$/.test(entry.name)
+          ? [join(dir, entry.name)]
+          : [],
+    );
+
+  it('no module file binds an in-memory limiter', () => {
+    const files = moduleFiles(SRC);
+    const offenders = files.filter((file) =>
+      IN_MEMORY_LIMITER.test(readFileSync(file, 'utf8')),
+    );
+    expect(files.length).toBeGreaterThan(10);
+    expect(offenders).toEqual([]);
+  });
+});

@@ -8,7 +8,7 @@ import { respond } from '../shared/infrastructure/http/respond';
 import { GetEmailStatusUseCase } from '../tenancy/application/use-cases/get-email-status.use-case';
 import { GetStorageStatusUseCase } from '../tenancy/application/use-cases/get-storage-status.use-case';
 import { GetTrialStatusUseCase } from '../tenancy/application/use-cases/get-trial-status.use-case';
-import { AdminKeyGuard } from './admin-key.guard';
+import { AdminAuthGuard } from './admin-auth.guard';
 import { AdminRequest } from './infrastructure/http/admin-actor';
 import {
   PublicAdminUser,
@@ -38,15 +38,13 @@ export interface SessionState {
 }
 
 /**
- * Status of the admin session. With the shared key it answers `{ ok: true }`
- * (what the panel has always checked); with a session cookie it also answers
- * the account, without any secret, and the state of the free trial of the
+ * Status of the admin session: the account, without any secret, and the state of the free trial of the
  * business (`null` when it has none, spec 21) and of its storage quota
  * (`null` when it has no cap, spec 22) and its plan (`null` when it has no
  * subscription, spec 23).
  */
 @Controller('admin')
-@UseGuards(AdminKeyGuard)
+@UseGuards(AdminAuthGuard)
 export class AdminSessionController {
   constructor(
     @Optional() private readonly trial?: GetTrialStatusUseCase,

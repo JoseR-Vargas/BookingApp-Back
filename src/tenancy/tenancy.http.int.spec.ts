@@ -1,8 +1,6 @@
 // Two businesses behind the one real application: what the admin of one
 // creates never shows in the other (spec 18). Runs on the integration database.
 process.env.MONGO_URI = 'mongodb://localhost:27018/booking_http_int_test';
-process.env.ADMIN_API_KEY = 'http-int-key';
-process.env.ADMIN_USERNAME = '';
 
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
@@ -12,8 +10,8 @@ import * as request from 'supertest';
 import { AppModule } from '../app.module';
 import { configureApp } from '../main';
 import { TenantService } from './application/tenant.service';
+import { adminSessionCookie } from '../auth/admin-session.testing';
 
-const auth = { Authorization: 'Bearer http-int-key' };
 const professional = (name: string) => ({
   name,
   specialty: 'Barber',
@@ -26,6 +24,9 @@ describe('HTTP isolation between two businesses', () => {
 
   const http = () => request(app.getHttpServer());
   const as = (slug?: string) => (slug ? { 'X-Tenant': slug } : {});
+  /** An owner session of each business: an admin enters only its own business. */
+  const cookies: Record<string, string> = {};
+  const admin = (slug: string) => ({ 'X-Tenant': slug, Cookie: cookies[slug] });
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
@@ -41,6 +42,8 @@ describe('HTTP isolation between two businesses', () => {
     // The startup migration ran on the empty database: build the businesses.
     await app.get(TenantService).create({ slug: 'norte', name: 'Norte' });
     await app.get(TenantService).create({ slug: 'sur', name: 'Sur' });
+    cookies.norte = await adminSessionCookie(app, 'norte');
+    cookies.sur = await adminSessionCookie(app, 'sur');
   }, 60000);
 
   afterAll(async () => {
@@ -59,7 +62,7 @@ describe('HTTP isolation between two businesses', () => {
   it('a professional created in one business is invisible in the other', async () => {
     const created = await http()
       .post('/api/admin/professionals')
-      .set({ ...auth, ...as('norte') })
+      .set(admin('norte'))
       .send(professional('Ana Norte'))
       .expect(201);
     const id = created.body.id as string;
@@ -73,18 +76,18 @@ describe('HTTP isolation between two businesses', () => {
 
     const adminSouth = await http()
       .get('/api/admin/professionals')
-      .set({ ...auth, ...as('sur') });
+      .set(admin('sur'));
     expect(JSON.stringify(adminSouth.body)).not.toContain(id);
 
     // The other business cannot edit or delete it.
     await http()
       .patch(`/api/admin/professionals/${id}`)
-      .set({ ...auth, ...as('sur') })
+      .set(admin('sur'))
       .send({ specialty: 'Hacked' })
       .expect(404);
     await http()
       .delete(`/api/admin/professionals/${id}/permanent`)
-      .set({ ...auth, ...as('sur') })
+      .set(admin('sur'))
       .expect((res) => expect([404, 409]).toContain(res.status));
     const still = await http().get('/api/catalog').set(as('norte')).expect(200);
     expect(names(still)).toContain(id);
@@ -93,12 +96,12 @@ describe('HTTP isolation between two businesses', () => {
   it('the same professional name can exist in both businesses', async () => {
     const a = await http()
       .post('/api/admin/professionals')
-      .set({ ...auth, ...as('norte') })
+      .set(admin('norte'))
       .send(professional('Luis Repetido'))
       .expect(201);
     const b = await http()
       .post('/api/admin/professionals')
-      .set({ ...auth, ...as('sur') })
+      .set(admin('sur'))
       .send(professional('Luis Repetido'))
       .expect(201);
     expect(b.body.id).toBe(a.body.id);
@@ -108,7 +111,7 @@ describe('HTTP isolation between two businesses', () => {
     const current = await http().get('/api/branding').set(as('norte'));
     await http()
       .put('/api/admin/branding')
-      .set({ ...auth, ...as('norte') })
+      .set(admin('norte'))
       .send({ businessName: 'Barbería Norte', colors: current.body.colors })
       .expect(200);
     const north = await http().get('/api/branding').set(as('norte'));
@@ -120,13 +123,49 @@ describe('HTTP isolation between two businesses', () => {
   it('bookings of one business are not listed in the other', async () => {
     const listNorth = await http()
       .get('/api/bookings')
-      .set({ ...auth, ...as('norte') })
+      .set(admin('norte'))
       .expect(200);
     const listSouth = await http()
       .get('/api/bookings')
-      .set({ ...auth, ...as('sur') })
+      .set(admin('sur'))
       .expect(200);
     expect(Array.isArray(listNorth.body)).toBe(true);
     expect(listSouth.body).toEqual([]);
+  });
+
+  it('counts the failed admin logins per email in the shared rate_limits collection (spec 41)', async () => {
+    for (let i = 0; i < 5; i++) {
+      await http()
+        .post('/api/admin/session')
+        .set(as('norte'))
+        .send({ email: ' Nobody@Example.com ', password: 'wrong-password' })
+        .expect(401);
+    }
+    const res = await http()
+      .post('/api/admin/session')
+      .set(as('norte'))
+      .send({ email: 'nobody@example.com', password: 'wrong-password' })
+      .expect(429);
+    expect(Number(res.headers['retry-after'])).toBeGreaterThan(0);
+    expect(res.body.message).toBe(
+      'Demasiados intentos. Probá de nuevo en unos minutos.',
+    );
+    const counters = await connection
+      .collection('rate_limits')
+      .find({
+        _id: { $regex: '^admin-login-email:nobody@example.com:' },
+      } as never)
+      .toArray();
+    expect(counters).toHaveLength(1);
+    expect(counters[0].count).toBe(5);
+    const indexes = await connection.collection('rate_limits').indexes();
+    expect(indexes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: { expiresAt: 1 },
+          expireAfterSeconds: 0,
+        }),
+      ]),
+    );
   });
 });

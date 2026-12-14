@@ -15,6 +15,10 @@ import {
 import { LocationsAdminController } from './locations-admin.controller';
 import { PublicAvailabilityAdminController } from './public-availability-admin.controller';
 import { ScheduleAdminController } from './schedule-admin.controller';
+import {
+  adminAuthTestProviders,
+  adminSessionCookie,
+} from '../../../auth/admin-session.testing';
 
 const NOW = new Date('2025-11-17T12:00:00.000Z');
 const LAST_ACTIVE = 'Debe quedar al menos un local activo.';
@@ -66,11 +70,9 @@ const bookingModel = {
  * use cases or the domain IS the database-swap proof.
  */
 describe('Location, schedule and public availability routes (swap proof: in-memory adapters bound)', () => {
-  const KEY = 'locations-http-key';
-  const auth = { Authorization: `Bearer ${KEY}` };
+  const auth: { Cookie?: string } = {};
   let app: INestApplication;
   let kit: ReturnType<typeof inMemoryCatalog>;
-  let saved: string | undefined;
 
   const server = () => request(app.getHttpServer() as Server);
   const ids = async () => (await kit.locations.list()).map((l) => l.id);
@@ -83,6 +85,7 @@ describe('Location, schedule and public availability routes (swap proof: in-memo
         PublicAvailabilityAdminController,
       ],
       providers: [
+        ...adminAuthTestProviders(),
         ...inMemoryCatalogProviders(kit, fixedClock(NOW)),
         {
           provide: ScheduleImpactService,
@@ -98,11 +101,10 @@ describe('Location, schedule and public availability routes (swap proof: in-memo
     app.useGlobalFilters(new DomainErrorFilter());
     app.setGlobalPrefix('api');
     await app.init();
+    auth.Cookie = await adminSessionCookie(app);
   }
 
   beforeEach(async () => {
-    saved = process.env.ADMIN_API_KEY;
-    process.env.ADMIN_API_KEY = KEY;
     kit = inMemoryCatalog(fixedClock(NOW));
     kit.locations.seed({ id: 'principal', createdAt: new Date(1_000) });
     kit.services.seed({ id: 'servicio-basico' });
@@ -111,8 +113,6 @@ describe('Location, schedule and public availability routes (swap proof: in-memo
 
   afterEach(async () => {
     await app.close();
-    if (saved === undefined) delete process.env.ADMIN_API_KEY;
-    else process.env.ADMIN_API_KEY = saved;
   });
 
   const createCentro = () =>
@@ -129,14 +129,14 @@ describe('Location, schedule and public availability routes (swap proof: in-memo
     ['put', '/api/admin/public-availability'],
   ];
 
-  it.each(routes)('%s %s answers 401 without a key', async (method, path) => {
+  it.each(routes)('%s %s answers 401 without a session', async (method, path) => {
     const res = await (server() as any)[method](path);
     expect(res.status).toBe(401);
     expect(bodyOf(res).message).toBe('Invalid or missing admin key');
   });
 
   it.each(routes)(
-    '%s %s answers 401 with a wrong key',
+    '%s %s answers 401 to a Bearer token',
     async (method, path) => {
       await (server() as any)
         [method](path)

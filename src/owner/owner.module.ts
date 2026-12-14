@@ -7,7 +7,10 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { CLOCK } from '../shared/application/clock.port';
 import { SystemClock } from '../shared/infrastructure/system.clock';
-import { SlidingWindowRateLimiter } from '../shared/infrastructure/rate-limit/sliding-window-rate-limiter';
+import {
+  RateLimitStoreModule,
+  mongoRateLimiterProvider,
+} from '../shared/infrastructure/rate-limit/rate-limit-store.module';
 import { TenancyModule } from '../tenancy/tenancy.module';
 import {
   OWNER_LOGIN_LIMITER,
@@ -52,6 +55,8 @@ export const ownerLoginLimit = (
   imports: [
     // Gives the application its `TENANT_SCOPE`; the owner routes are exempt from the tenant middleware.
     TenancyModule,
+    // The login attempts count in MongoDB (spec 41).
+    RateLimitStoreModule,
     MongooseModule.forFeature([
       { name: OwnerUserRecord.name, schema: OwnerUserSchema },
       { name: OwnerSessionRecord.name, schema: OwnerSessionSchema },
@@ -66,11 +71,10 @@ export const ownerLoginLimit = (
     { provide: OWNER_SESSION_READER, useExisting: MongoOwnerSessionRepository },
     { provide: OWNER_SESSION_WRITER, useExisting: MongoOwnerSessionRepository },
     { provide: CLOCK, useClass: SystemClock },
-    {
-      provide: OWNER_LOGIN_LIMITER,
-      useFactory: () =>
-        new SlidingWindowRateLimiter(new SystemClock(), ownerLoginLimit()),
-    },
+    mongoRateLimiterProvider(OWNER_LOGIN_LIMITER, () => ({
+      scope: 'owner-login',
+      ...ownerLoginLimit(),
+    })),
     LoginOwnerUseCase,
     LogoutOwnerUseCase,
     AuthenticateOwnerSessionUseCase,

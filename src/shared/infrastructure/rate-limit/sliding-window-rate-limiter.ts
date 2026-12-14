@@ -8,8 +8,10 @@ export interface RateLimit {
 }
 
 /**
- * A sliding window per key, in the memory of the process. With several
- * instances each one counts on its own and a restart forgets the counts.
+ * A sliding window per key, in the memory of the process. FOR UNIT TESTS ONLY
+ * (spec 41): with several instances each one counts on its own and a restart
+ * forgets the counts, so no production module binds it (`MongoRateLimiter` is
+ * the production adapter).
  * Keys whose attempts all left the window are swept at most once per window,
  * so the map never grows with every IP ever seen.
  */
@@ -22,7 +24,22 @@ export class SlidingWindowRateLimiter implements RateLimiter {
     private readonly limit: RateLimit,
   ) {}
 
-  tryConsume(key: string): boolean {
+  tryConsume(key: string): Promise<boolean> {
+    return Promise.resolve(this.consume(key));
+  }
+
+  retryAfter(key: string): Promise<number> {
+    const now = this.clock.now().getTime();
+    const recent = (this.attempts.get(key) ?? []).filter(
+      (at) => at > now - this.limit.windowMs,
+    );
+    if (recent.length < this.limit.max) return Promise.resolve(0);
+    const freedAt =
+      recent[recent.length - this.limit.max] + this.limit.windowMs;
+    return Promise.resolve(Math.max(1, Math.ceil((freedAt - now) / 1000)));
+  }
+
+  private consume(key: string): boolean {
     const now = this.clock.now().getTime();
     this.sweep(now);
     const recent = (this.attempts.get(key) ?? []).filter(

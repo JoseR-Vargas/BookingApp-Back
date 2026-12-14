@@ -21,7 +21,7 @@ import {
   ServiceUnavailableException,
   UseGuards,
 } from '@nestjs/common';
-import { AdminKeyGuard } from '../../../auth/admin-key.guard';
+import { AdminAuthGuard } from '../../../auth/admin-auth.guard';
 import { Roles } from '../../../auth/infrastructure/http/roles.decorator';
 import { DomainError } from '../../../shared/domain/domain-error';
 import { Result } from '../../../shared/domain/result';
@@ -117,7 +117,7 @@ export class BookingsController {
     return unwrap(() => this.cancelBookingUseCase.execute(token));
   }
 
-  @UseGuards(AdminKeyGuard)
+  @UseGuards(AdminAuthGuard)
   @Get('statistics')
   getStatistics() {
     return unwrap(() => this.getStatisticsUseCase.execute());
@@ -137,7 +137,7 @@ export class BookingsController {
     return unwrap(() => this.checkSlot.execute(body));
   }
 
-  @UseGuards(AdminKeyGuard)
+  @UseGuards(AdminAuthGuard)
   @Get()
   async findAll() {
     const bookings = await unwrap(() => this.listBookings.execute());
@@ -149,14 +149,14 @@ export class BookingsController {
    * booking arrived (there is no live socket in a serverless deployment).
    * It carries no data of the client.
    */
-  @UseGuards(AdminKeyGuard)
+  @UseGuards(AdminAuthGuard)
   @Get('ids')
   async findRecentIds() {
     const ids = await unwrap(() => this.listRecentIds.execute());
     return { ids };
   }
 
-  @UseGuards(AdminKeyGuard)
+  @UseGuards(AdminAuthGuard)
   @Get(':id')
   async findOne(@Param('id') id: string) {
     // A malformed id fails inside the store: the error escapes to Nest, as it always did.
@@ -167,7 +167,7 @@ export class BookingsController {
     return booking ? toBookingJson(booking) : null;
   }
 
-  @UseGuards(AdminKeyGuard)
+  @UseGuards(AdminAuthGuard)
   @Roles('staff', 'owner')
   @Patch(':id')
   async update(@Param('id') id: string, @Body() body: unknown) {
@@ -177,7 +177,7 @@ export class BookingsController {
     return booking ? toBookingJson(booking) : null;
   }
 
-  @UseGuards(AdminKeyGuard)
+  @UseGuards(AdminAuthGuard)
   @Roles('staff', 'owner')
   @Delete(':id')
   async remove(@Param('id') id: string) {

@@ -13,18 +13,18 @@ import { AdminController } from './admin.controller';
 import { CountAffectedBookingsUseCase } from '../admin/application/use-cases/count-affected-bookings.use-case';
 import { MongoUpcomingBookingsReader } from '../admin/infrastructure/mongo-upcoming-bookings.reader';
 import { ScheduleImpactService } from './schedule-impact';
+import {
+  adminAuthTestProviders,
+  adminSessionCookie,
+} from '../auth/admin-session.testing';
 
 /** End-to-end over HTTP with in-memory models: guard, routing, status codes. */
 describe('Admin HTTP contract', () => {
-  const KEY = 'http-test-key';
-  const auth = { Authorization: `Bearer ${KEY}` };
+  const auth: { Cookie?: string } = {};
   let app: INestApplication;
-  let saved: string | undefined;
   let bookings: ReturnType<typeof createFakeModel>;
 
   beforeAll(async () => {
-    saved = process.env.ADMIN_API_KEY;
-    process.env.ADMIN_API_KEY = KEY;
     const fake = createFakeCatalog();
     await fake.catalog.onModuleInit();
     // The fake model ignores range operators ($gte/$ne); `isOutsideSchedule`
@@ -51,6 +51,7 @@ describe('Admin HTTP contract', () => {
         ...CATALOG_ROUTE_CONTROLLERS,
       ],
       providers: [
+        ...adminAuthTestProviders(),
         ...fake.providers,
         {
           provide: ScheduleImpactService,
@@ -66,12 +67,11 @@ describe('Admin HTTP contract', () => {
     app.useGlobalFilters(new DomainErrorFilter());
     app.setGlobalPrefix('api');
     await app.init();
+    auth.Cookie = await adminSessionCookie(app);
   });
 
   afterAll(async () => {
     await app.close();
-    if (saved === undefined) delete process.env.ADMIN_API_KEY;
-    else process.env.ADMIN_API_KEY = saved;
   });
 
   const routes: [string, string][] = [
@@ -86,12 +86,15 @@ describe('Admin HTTP contract', () => {
     ['put', '/api/admin/schedule'],
   ];
 
-  it.each(routes)('%s %s answers 401 without a key', async (method, path) => {
-    await (request(app.getHttpServer()) as any)[method](path).expect(401);
-  });
+  it.each(routes)(
+    '%s %s answers 401 without a session',
+    async (method, path) => {
+      await (request(app.getHttpServer()) as any)[method](path).expect(401);
+    },
+  );
 
   it.each(routes)(
-    '%s %s answers 401 with a wrong key',
+    '%s %s answers 401 to a Bearer token (the shared key is gone)',
     async (method, path) => {
       await (request(app.getHttpServer()) as any)
         [method](path)
@@ -100,28 +103,12 @@ describe('Admin HTTP contract', () => {
     },
   );
 
-  it('answers 401 everywhere when ADMIN_API_KEY is unset', async () => {
-    delete process.env.ADMIN_API_KEY;
-    try {
-      await request(app.getHttpServer())
-        .get('/api/admin/session')
-        .set('Authorization', 'Bearer ')
-        .expect(401);
-      await request(app.getHttpServer())
-        .get('/api/admin/catalog')
-        .set(auth)
-        .expect(401);
-    } finally {
-      process.env.ADMIN_API_KEY = KEY;
-    }
-  });
-
-  it('GET /api/admin/session -> 200 { ok: true }', async () => {
+  it('GET /api/admin/session -> 200 with the account of the session', async () => {
     const res = await request(app.getHttpServer())
       .get('/api/admin/session')
       .set(auth)
       .expect(200);
-    expect(res.body).toEqual({ ok: true });
+    expect(res.body).toMatchObject({ ok: true, user: { role: 'owner' } });
   });
 
   it('GET /api/admin/catalog -> seeded data with active flags', async () => {

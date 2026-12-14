@@ -1,0 +1,169 @@
+import { Server } from 'node:http';
+import { INestApplication, Logger } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import type { NextFunction, Request, Response } from 'express';
+import * as request from 'supertest';
+import { RateLimiter } from '../shared/application/rate-limiter.port';
+import { DomainErrorFilter } from '../shared/infrastructure/http/domain-error.filter';
+import { SlidingWindowRateLimiter } from '../shared/infrastructure/rate-limit/sliding-window-rate-limiter';
+import { tenantScopeStorage } from '../shared/infrastructure/tenancy/tenant-scope.storage';
+import {
+  ADMIN_LOGIN_EMAIL_LIMIT,
+  ADMIN_LOGIN_EMAIL_LIMITER,
+} from './application/ports/admin-login-limiter.port';
+import { CreateAdminUserUseCase } from './application/use-cases/create-admin-user.use-case';
+import { LoginAdminUseCase } from './application/use-cases/login-admin.use-case';
+import { AUTH_CONTROLLERS, inMemoryAuthProviders } from './auth-http.testing';
+import { InMemoryAdminSessionRepository } from './infrastructure/persistence/in-memory/in-memory-admin-session.repository';
+import { InMemoryAdminUserRepository } from './infrastructure/persistence/in-memory/in-memory-admin-user.repository';
+
+const PASSWORD = 'a-long-password';
+const TOO_MANY = 'Demasiados intentos. Probá de nuevo en unos minutos.';
+const WINDOW_SECONDS = 15 * 60;
+
+/** `POST /api/admin/session`: 5 failed attempts per email every 15 minutes (spec 41, S4). */
+describe('admin login attempts per email', () => {
+  let app: INestApplication;
+  let now: number;
+  let limiter: RateLimiter;
+  const clock = { now: () => new Date(now) };
+
+  const server = () => request(app.getHttpServer() as Server);
+  const login = (email: string, password: string) =>
+    server().post('/api/admin/session').send({ email, password });
+
+  beforeEach(async () => {
+    now = Date.parse('2026-12-14T10:00:00Z');
+    limiter = new SlidingWindowRateLimiter(clock, ADMIN_LOGIN_EMAIL_LIMIT);
+    const moduleRef = await Test.createTestingModule({
+      controllers: AUTH_CONTROLLERS,
+      providers: [
+        ...inMemoryAuthProviders(
+          new InMemoryAdminUserRepository(),
+          new InMemoryAdminSessionRepository(),
+          clock,
+        ),
+        {
+          provide: ADMIN_LOGIN_EMAIL_LIMITER,
+          useValue: {
+            tryConsume: (key: string) => limiter.tryConsume(key),
+            retryAfter: (key: string) => limiter.retryAfter(key),
+          },
+        },
+      ],
+    }).compile();
+    app = moduleRef.createNestApplication();
+    app.use((_req: Request, _res: Response, next: NextFunction) =>
+      tenantScopeStorage.run({ tenantId: 'biz-a', slug: 'biz-a' }, next),
+    );
+    app.useGlobalFilters(new DomainErrorFilter());
+    app.setGlobalPrefix('api');
+    await app.init();
+    const created = await tenantScopeStorage.run(
+      { tenantId: 'biz-a', slug: 'biz-a' },
+      () =>
+        app.get(CreateAdminUserUseCase).execute({
+          email: 'ana@example.com',
+          name: 'Ana',
+          password: PASSWORD,
+          role: 'owner',
+        }),
+    );
+    if (!created.ok) throw new Error(created.error.message);
+  });
+
+  afterEach(async () => {
+    await app.close();
+    jest.restoreAllMocks();
+  });
+
+  const expectTooMany = (res: request.Response) => {
+    expect(res.status).toBe(429);
+    expect(res.headers['retry-after']).toBe(String(WINDOW_SECONDS));
+    expect(res.body).toEqual({ statusCode: 429, message: TOO_MANY });
+    expect(res.headers['set-cookie']).toBeUndefined();
+  };
+
+  it('answers 401 to the first 5 wrong passwords and 429 with Retry-After to the 6th', async () => {
+    for (let i = 0; i < 5; i++) {
+      const res = await login('ana@example.com', 'wrong-password');
+      expect(res.status).toBe(401);
+      expect(res.body).toEqual({
+        statusCode: 401,
+        message: 'Correo o contraseña incorrectos',
+        error: 'Unauthorized',
+      });
+    }
+    expectTooMany(await login('ana@example.com', 'wrong-password'));
+  });
+
+  it('refuses before checking the password: the right password is refused too while locked', async () => {
+    const verify = jest.spyOn(LoginAdminUseCase.prototype, 'execute');
+    for (let i = 0; i < 5; i++)
+      await login('ana@example.com', 'wrong-password').expect(401);
+    expect(verify).toHaveBeenCalledTimes(5);
+    expectTooMany(await login('ana@example.com', PASSWORD));
+    expect(verify).toHaveBeenCalledTimes(5);
+  });
+
+  it('counts mixed case and spaces as the same email', async () => {
+    const spellings = [
+      'ana@example.com',
+      'ANA@example.com',
+      '  ana@example.com',
+      'Ana@Example.COM  ',
+      ' ana@EXAMPLE.com ',
+    ];
+    for (const email of spellings)
+      await login(email, 'wrong-password').expect(401);
+    expectTooMany(await login('ana@example.com', PASSWORD));
+  });
+
+  it('gives an unknown email exactly the same 429', async () => {
+    for (let i = 0; i < 5; i++)
+      await login('nobody@example.com', 'wrong-password').expect(401);
+    expectTooMany(await login('nobody@example.com', 'wrong-password'));
+  });
+
+  it('keeps the emails apart', async () => {
+    for (let i = 0; i < 5; i++)
+      await login('nobody@example.com', 'wrong-password').expect(401);
+    await login('ana@example.com', PASSWORD).expect(200);
+  });
+
+  it('does not count successful logins', async () => {
+    for (let i = 0; i < 8; i++)
+      await login('ana@example.com', PASSWORD).expect(200);
+    for (let i = 0; i < 4; i++)
+      await login('ana@example.com', 'wrong-password').expect(401);
+    await login('ana@example.com', PASSWORD).expect(200);
+  });
+
+  it('lets the email try again once the window is over', async () => {
+    for (let i = 0; i < 5; i++)
+      await login('ana@example.com', 'wrong-password').expect(401);
+    await login('ana@example.com', PASSWORD).expect(429);
+    now += WINDOW_SECONDS * 1000;
+    await login('ana@example.com', PASSWORD).expect(200);
+  });
+
+  it('answers 503 and does not log in when the attempts cannot be counted (MongoDB down)', async () => {
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    limiter = {
+      tryConsume: () => Promise.reject(new Error('mongo is down')),
+      retryAfter: () => Promise.reject(new Error('mongo is down')),
+    };
+    const res = await login('ana@example.com', PASSWORD);
+    expect(res.status).toBe(503);
+    expect(res.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('answers 503 when a failure cannot be counted (MongoDB down after the check)', async () => {
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    limiter = {
+      tryConsume: () => Promise.reject(new Error('mongo is down')),
+      retryAfter: () => Promise.resolve(0),
+    };
+    await login('ana@example.com', 'wrong-password').expect(503);
+  });
+});

@@ -1,8 +1,6 @@
 // The confirmation of the email and the one trial per mailbox against the real application and the
 // integration database (spec 34).
 process.env.MONGO_URI = 'mongodb://localhost:27018/booking_verify_int_test';
-process.env.ADMIN_API_KEY = 'verify-int-key';
-process.env.ADMIN_USERNAME = '';
 process.env.SIGNUP_RATE_LIMIT_MAX = '1000';
 
 import { NestExpressApplication } from '@nestjs/platform-express';

@@ -2,8 +2,6 @@
 // limits, the signed webhook of the fake gateway, past_due, cancellation and
 // the isolation between businesses.
 process.env.MONGO_URI = 'mongodb://localhost:27018/booking_billing_int_test';
-process.env.ADMIN_API_KEY = 'billing-int-key';
-process.env.ADMIN_USERNAME = '';
 process.env.SIGNUP_RATE_LIMIT_MAX = '100';
 process.env.PUBLIC_RATE_LIMIT_PER_MINUTE = '1000';
 process.env.PAYMENT_WEBHOOK_SECRET = 'billing-int-secret';
@@ -16,12 +14,12 @@ import { Test } from '@nestjs/testing';
 import { Connection, Types } from 'mongoose';
 import * as request from 'supertest';
 import { AppModule } from '../app.module';
+import { adminSessionCookie } from '../auth/admin-session.testing';
 import { configureApp } from '../main';
 import { TenantService } from '../tenancy/application/tenant.service';
 import { signFakeWebhook } from '../payments/infrastructure/fake/fake-payment.gateway';
 
 const SECRET = 'billing-int-secret';
-const KEY = { Authorization: 'Bearer billing-int-key' };
 const PASSWORD = 'a-long-password';
 const TRIAL_MESSAGE = 'Este negocio alcanzó el límite de su prueba.';
 const ENDED_MESSAGE =
@@ -209,12 +207,12 @@ describe('Plans and billing (integration)', () => {
     expect((got.body as { subscription: unknown }).subscription).toEqual(
       expected,
     );
-    // The key answer stays exactly what it always was.
+    // A Bearer token opens nothing: the shared key is gone (spec 41).
     const keyed = await http()
       .get('/api/admin/session')
       .set('X-Tenant', b.slug)
-      .set(KEY);
-    expect(keyed.body).toEqual({ ok: true });
+      .set('Authorization', 'Bearer billing-int-key');
+    expect(keyed.status).toBe(401);
   }, 60000);
 
   it('rejects a webhook without a valid signature (401), storing nothing', async () => {
@@ -575,10 +573,11 @@ describe('Plans and billing (integration)', () => {
   }, 60000);
 
   it('the default business (no subscription, no trial) is never limited', async () => {
+    const owner = { Cookie: await adminSessionCookie(app, 'viejo') };
     for (let i = 0; i < 3; i++) {
       await http()
         .post('/api/admin/professionals')
-        .set(KEY)
+        .set(owner)
         .send({ name: `Viejo ${i}`, specialty: 'Barber', experience: '1' })
         .expect(201);
     }
@@ -623,11 +622,13 @@ describe('Plans and billing (integration)', () => {
       (await http().get('/api/admin/subscription').set('X-Tenant', b.slug))
         .status,
     ).toBe(401);
-    // The legacy key counts as an owner.
+    // A Bearer token is no owner: the shared key is gone (spec 41).
     await http()
       .get('/api/admin/subscription')
       .set('X-Tenant', b.slug)
-      .set(KEY)
-      .expect(200);
+      .set('Authorization', 'Bearer billing-int-key')
+      .expect(401);
+    // The owner of the business still enters.
+    await http().get('/api/admin/subscription').set(b.as).expect(200);
   }, 60000);
 });

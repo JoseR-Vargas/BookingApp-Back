@@ -2,9 +2,7 @@
 // integration database (spec 25): the list of the businesses, the detail, the
 // metrics, the actions and the key that opens them.
 process.env.MONGO_URI = 'mongodb://localhost:27018/booking_platform_int_test';
-process.env.ADMIN_API_KEY = 'platform-int-admin-key';
 process.env.PLATFORM_API_KEY = 'platform-int-key';
-process.env.ADMIN_USERNAME = '';
 process.env.SIGNUP_RATE_LIMIT_MAX = '100';
 process.env.PUBLIC_RATE_LIMIT_PER_MINUTE = '1000';
 delete process.env.GMAIL_USER;
@@ -19,7 +17,8 @@ import { configureApp } from '../main';
 import { TenantService } from '../tenancy/application/tenant.service';
 
 const OWNER = { 'x-platform-key': 'platform-int-key' };
-const ADMIN = { Authorization: 'Bearer platform-int-admin-key' };
+/** What a client of the removed shared admin key would still send (spec 41). */
+const BEARER = { Authorization: 'Bearer platform-int-admin-key' };
 
 describe('the owner panel (integration)', () => {
   let app: NestExpressApplication;
@@ -122,8 +121,8 @@ describe('the owner panel (integration)', () => {
   });
 
   describe('the key', () => {
-    it('the admin key of a business does not open the panel', async () => {
-      const res = await http().get('/api/platform/tenants').set(ADMIN);
+    it('a Bearer token does not open the panel', async () => {
+      const res = await http().get('/api/platform/tenants').set(BEARER);
 
       expect(res.status).toBe(401);
     });

@@ -33,7 +33,7 @@ import { GetSubscriptionStatusUseCase } from './application/use-cases/get-subscr
 import { HandlePaymentWebhookUseCase } from './application/use-cases/handle-payment-webhook.use-case';
 import { ResumeSubscriptionUseCase } from './application/use-cases/resume-subscription.use-case';
 import { StartCheckoutUseCase } from './application/use-cases/start-checkout.use-case';
-import { FakeCheckoutController } from './infrastructure/http/fake-checkout.controller';
+import { fakeCheckoutControllers } from './infrastructure/http/fake-checkout.registration';
 import { ReconcileController } from './infrastructure/http/reconcile.controller';
 import { CronSecretGuard } from './infrastructure/http/cron-secret.guard';
 import { ReconcileSubscriptionsUseCase } from './application/use-cases/reconcile-subscriptions.use-case';
@@ -82,7 +82,8 @@ import { SubscriptionPlanGate } from './infrastructure/subscription-plan-gate';
     PublicPlansController,
     ReconcileController,
     PaymentWebhookController,
-    FakeCheckoutController,
+    // The simulated checkout exists only with the fake gateway outside production (spec 41).
+    ...fakeCheckoutControllers(process.env),
   ],
   providers: [
     MongoSubscriptionRepository,

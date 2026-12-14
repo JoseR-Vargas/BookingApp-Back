@@ -13,6 +13,10 @@ import { ProfessionalPhotosAdminController } from './professional-photos-admin.c
 import { ProfessionalsAdminController } from './professionals-admin.controller';
 import { ServicesAdminController } from './services-admin.controller';
 import { currentBusinessDate } from '../../../admin/schedule-impact';
+import {
+  adminAuthTestProviders,
+  adminSessionCookie,
+} from '../../../auth/admin-session.testing';
 
 const PHOTO_ERROR = 'La foto debe ser PNG, JPG o WebP de hasta 200 KB.';
 const PNG = Buffer.concat([
@@ -39,11 +43,9 @@ const bodyOf = (res: { body: unknown }) => res.body as Json;
  * domain IS the database-swap proof.
  */
 describe('Catalog professional and service routes (swap proof: in-memory adapters bound)', () => {
-  const KEY = 'catalog-http-key';
-  const auth = { Authorization: `Bearer ${KEY}` };
+  const auth: { Cookie?: string } = {};
   let app: INestApplication;
   let kit: ReturnType<typeof inMemoryCatalog>;
-  let saved: string | undefined;
 
   const server = () => request(app.getHttpServer() as Server);
 
@@ -55,17 +57,19 @@ describe('Catalog professional and service routes (swap proof: in-memory adapter
         ProfessionalPhotosAdminController,
         ServicesAdminController,
       ],
-      providers: inMemoryCatalogProviders(kit, fixedClock(NOW)),
+      providers: [
+        ...adminAuthTestProviders(),
+        ...inMemoryCatalogProviders(kit, fixedClock(NOW)),
+      ],
     }).compile();
     app = moduleRef.createNestApplication();
     app.useGlobalFilters(new DomainErrorFilter());
     app.setGlobalPrefix('api');
     await app.init();
+    auth.Cookie = await adminSessionCookie(app);
   }
 
   beforeEach(async () => {
-    saved = process.env.ADMIN_API_KEY;
-    process.env.ADMIN_API_KEY = KEY;
     kit = inMemoryCatalog();
     kit.professionals.seed({
       id: 'alex-garcia',
@@ -86,8 +90,6 @@ describe('Catalog professional and service routes (swap proof: in-memory adapter
 
   afterEach(async () => {
     await app.close();
-    if (saved === undefined) delete process.env.ADMIN_API_KEY;
-    else process.env.ADMIN_API_KEY = saved;
   });
 
   const routes: [string, string][] = [
@@ -103,14 +105,17 @@ describe('Catalog professional and service routes (swap proof: in-memory adapter
     ['delete', '/api/admin/services/servicio-basico/permanent'],
   ];
 
-  it.each(routes)('%s %s answers 401 without a key', async (method, path) => {
-    const res = await (server() as any)[method](path);
-    expect(res.status).toBe(401);
-    expect(bodyOf(res).message).toBe('Invalid or missing admin key');
-  });
+  it.each(routes)(
+    '%s %s answers 401 without a session',
+    async (method, path) => {
+      const res = await (server() as any)[method](path);
+      expect(res.status).toBe(401);
+      expect(bodyOf(res).message).toBe('Invalid or missing admin key');
+    },
+  );
 
   it.each(routes)(
-    '%s %s answers 401 with a wrong key',
+    '%s %s answers 401 to a Bearer token',
     async (method, path) => {
       await (server() as any)
         [method](path)
@@ -119,11 +124,10 @@ describe('Catalog professional and service routes (swap proof: in-memory adapter
     },
   );
 
-  it('answers 401 everywhere when ADMIN_API_KEY is unset', async () => {
-    delete process.env.ADMIN_API_KEY;
+  it('answers 401 to a Bearer token and changes nothing (the shared key is gone)', async () => {
     await server()
       .post('/api/admin/professionals')
-      .set('Authorization', 'Bearer ')
+      .set('Authorization', 'Bearer anything')
       .send({ name: 'Ana' })
       .expect(401);
     expect(kit.professionals.count).toBe(2);

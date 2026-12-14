@@ -37,7 +37,7 @@ export class ResendVerificationUseCase {
     if (!resolved.ok) return resolved;
     const tenant = resolved.value;
     if (tenant.emailVerifiedAt !== null) return err(new EmailAlreadyVerified());
-    if (!this.limiter.tryConsume(slug)) {
+    if (!(await this.limiter.tryConsume(slug))) {
       return err(new TooManyVerificationLinks());
     }
     await this.issue.execute({

@@ -9,7 +9,10 @@ import { SystemClock } from '../shared/infrastructure/system.clock';
 import { CatalogModule } from '../catalog/catalog.module';
 import { EmailModule } from '../email/email.module';
 import { TenancyModule } from '../tenancy/tenancy.module';
-import { SlidingWindowRateLimiter } from '../shared/infrastructure/rate-limit/sliding-window-rate-limiter';
+import {
+  RateLimitStoreModule,
+  mongoRateLimiterProvider,
+} from '../shared/infrastructure/rate-limit/rate-limit-store.module';
 import { EMAIL_VERIFICATION_STORE } from './application/ports/email-verification-store.port';
 import { TRIAL_EMAIL_REGISTRY } from './application/ports/trial-email-registry.port';
 import { VERIFICATION_MAILER } from './application/ports/verification-mailer.port';
@@ -46,10 +49,7 @@ import { SignUpBusinessUseCase } from './application/use-cases/sign-up-business.
 import { CatalogBusinessSeeder } from './infrastructure/catalog-business-seeder';
 import { EmailWelcomeNotifier } from './infrastructure/email-welcome-notifier';
 import { SignupController } from './infrastructure/http/signup.controller';
-import {
-  DEFAULT_SIGNUP_LIMIT,
-  InMemorySignupRateLimiter,
-} from './infrastructure/rate-limit/in-memory-signup-rate-limiter';
+import { DEFAULT_SIGNUP_LIMIT } from './infrastructure/rate-limit/in-memory-signup-rate-limiter';
 
 /** `SIGNUP_RATE_LIMIT_MAX` overrides the 5 signups per hour per IP (tests, staging). */
 const signupLimit = () => {
@@ -67,6 +67,8 @@ const signupLimit = () => {
     TenancyModule,
     EmailModule,
     CatalogModule,
+    // The signups and the "send it again" count in MongoDB (spec 41).
+    RateLimitStoreModule,
     MongooseModule.forFeature([
       { name: TrialEmailRecord.name, schema: TrialEmailSchema },
       { name: EmailVerificationRecord.name, schema: EmailVerificationSchema },
@@ -83,11 +85,10 @@ const signupLimit = () => {
     { provide: WELCOME_NOTIFIER, useClass: EmailWelcomeNotifier },
     // The trial is the plan Pro (spec 33). BillingModule is global.
     { provide: TRIAL_PLAN_STARTER, useClass: BillingTrialPlanStarter },
-    {
-      provide: SIGNUP_RATE_LIMITER,
-      useFactory: () =>
-        new InMemorySignupRateLimiter(new SystemClock(), signupLimit()),
-    },
+    mongoRateLimiterProvider(SIGNUP_RATE_LIMITER, () => ({
+      scope: 'signup',
+      ...signupLimit(),
+    })),
     MongoTrialEmailRegistry,
     MongoEmailVerificationStore,
     { provide: TRIAL_EMAIL_REGISTRY, useExisting: MongoTrialEmailRegistry },
@@ -101,14 +102,11 @@ const signupLimit = () => {
       provide: SIGNUP_CHECKOUT_STARTER,
       useClass: BillingSignupCheckoutStarter,
     },
-    {
-      provide: RESEND_LIMITER,
-      useFactory: () =>
-        new SlidingWindowRateLimiter(new SystemClock(), {
-          max: 3,
-          windowMs: 60 * 60 * 1000,
-        }),
-    },
+    mongoRateLimiterProvider(RESEND_LIMITER, () => ({
+      scope: 'signup-resend',
+      max: 3,
+      windowMs: 60 * 60 * 1000,
+    })),
     ProvisionBusinessUseCase,
     SignUpBusinessUseCase,
     IssueEmailVerificationUseCase,

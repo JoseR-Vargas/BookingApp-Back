@@ -2,7 +2,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
 import { DEFAULT_REMINDER_TEMPLATE } from '../../../shared/domain/reminders';
-import { AdminKeyGuard } from '../../../auth/admin-key.guard';
+import { AdminAuthGuard } from '../../../auth/admin-auth.guard';
 import { ROLES_KEY } from '../../../auth/infrastructure/http/roles.decorator';
 import { configureApp } from '../../../main';
 import { GetReminderSettingsUseCase } from '../../application/use-cases/get-reminder-settings.use-case';
@@ -24,7 +24,7 @@ describe('reminders HTTP (in-memory adapters)', () => {
         { provide: SaveReminderSettingsUseCase, useValue: b.save },
       ],
     })
-      .overrideGuard(AdminKeyGuard)
+      .overrideGuard(AdminAuthGuard)
       .useValue({ canActivate: () => true })
       .compile();
     app = moduleRef.createNestApplication<NestExpressApplication>({

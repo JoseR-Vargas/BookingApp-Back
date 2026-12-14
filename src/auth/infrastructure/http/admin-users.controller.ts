@@ -9,7 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { respond } from '../../../shared/infrastructure/http/respond';
-import { AdminKeyGuard } from '../../admin-key.guard';
+import { AdminAuthGuard } from '../../admin-auth.guard';
 import { ChangeAdminUserRoleUseCase } from '../../application/use-cases/change-admin-user-role.use-case';
 import { CreateAdminUserUseCase } from '../../application/use-cases/create-admin-user.use-case';
 import { DeactivateAdminUserUseCase } from '../../application/use-cases/deactivate-admin-user.use-case';
@@ -25,7 +25,7 @@ import { Roles } from './roles.decorator';
 
 /** Account administration of the business. Owner only (the legacy key counts as owner). */
 @Controller('admin/users')
-@UseGuards(AdminKeyGuard)
+@UseGuards(AdminAuthGuard)
 @Roles('owner')
 export class AdminUsersController {
   constructor(

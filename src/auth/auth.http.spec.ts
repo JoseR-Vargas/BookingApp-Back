@@ -13,7 +13,7 @@ import type { NextFunction, Request, Response } from 'express';
 import * as request from 'supertest';
 import { DomainErrorFilter } from '../shared/infrastructure/http/domain-error.filter';
 import { tenantScopeStorage } from '../shared/infrastructure/tenancy/tenant-scope.storage';
-import { AdminKeyGuard } from './admin-key.guard';
+import { AdminAuthGuard } from './admin-auth.guard';
 import { AUTH_CONTROLLERS, inMemoryAuthProviders } from './auth-http.testing';
 import { CreateAdminUserUseCase } from './application/use-cases/create-admin-user.use-case';
 import { Roles } from './infrastructure/http/roles.decorator';
@@ -22,7 +22,7 @@ import { InMemoryAdminUserRepository } from './infrastructure/persistence/in-mem
 
 /** Routes with each flavour of role rule, behind the real guard. */
 @Controller('probe')
-@UseGuards(AdminKeyGuard)
+@UseGuards(AdminAuthGuard)
 class ProbeController {
   @Get()
   read() {
@@ -47,6 +47,7 @@ class ProbeController {
   }
 }
 
+/** What a client of the removed shared key would still send. */
 const KEY = 'legacy-key';
 const PASSWORD = 'a-long-password';
 const FORBIDDEN = 'No tienes permiso para realizar esta acción.';
@@ -54,8 +55,6 @@ const FORBIDDEN = 'No tienes permiso para realizar esta acción.';
 describe('Admin accounts over HTTP (in-memory adapters)', () => {
   let app: INestApplication;
   let now: Date;
-  let savedKey: string | undefined;
-  let savedDisabled: string | undefined;
 
   const server = () => request(app.getHttpServer() as Server);
 
@@ -95,10 +94,6 @@ describe('Admin accounts over HTTP (in-memory adapters)', () => {
   };
 
   beforeEach(async () => {
-    savedKey = process.env.ADMIN_API_KEY;
-    savedDisabled = process.env.ADMIN_KEY_DISABLED_TENANTS;
-    process.env.ADMIN_API_KEY = KEY;
-    delete process.env.ADMIN_KEY_DISABLED_TENANTS;
     now = new Date();
     const moduleRef = await Test.createTestingModule({
       controllers: [...AUTH_CONTROLLERS, ProbeController],
@@ -120,11 +115,6 @@ describe('Admin accounts over HTTP (in-memory adapters)', () => {
 
   afterEach(async () => {
     await app.close();
-    if (savedKey === undefined) delete process.env.ADMIN_API_KEY;
-    else process.env.ADMIN_API_KEY = savedKey;
-    if (savedDisabled === undefined)
-      delete process.env.ADMIN_KEY_DISABLED_TENANTS;
-    else process.env.ADMIN_KEY_DISABLED_TENANTS = savedDisabled;
   });
 
   describe('login, status and logout', () => {
@@ -183,7 +173,7 @@ describe('Admin accounts over HTTP (in-memory adapters)', () => {
       expect(cookie).toContain('HttpOnly');
     });
 
-    it('GET /session answers the account for a session and { ok: true } for the key', async () => {
+    it('GET /session answers the account for a session and 401 to a Bearer key', async () => {
       await seed('biz-a', 'ana@example.com', 'owner');
       const cookie = await login('ana@example.com');
       const withSession = await server()
@@ -198,11 +188,10 @@ describe('Admin accounts over HTTP (in-memory adapters)', () => {
         /passwordHash|token/i,
       );
 
-      const withKey = await server()
+      await server()
         .get('/api/admin/session')
         .set('Authorization', `Bearer ${KEY}`)
-        .expect(200);
-      expect(withKey.body).toEqual({ ok: true });
+        .expect(401);
 
       await server().get('/api/admin/session').expect(401);
     });
@@ -313,19 +302,15 @@ describe('Admin accounts over HTTP (in-memory adapters)', () => {
       ['read', 'get', 'owner', 200],
       ['read', 'get', 'staff', 200],
       ['read', 'get', 'viewer', 200],
-      ['read', 'get', 'key', 200],
       ['default write', 'post', 'owner', 201],
       ['default write', 'post', 'staff', 403],
       ['default write', 'post', 'viewer', 403],
-      ['default write', 'post', 'key', 201],
       ['staff write', 'patch', 'owner', 200],
       ['staff write', 'patch', 'staff', 200],
       ['staff write', 'patch', 'viewer', 403],
-      ['staff write', 'patch', 'key', 200],
       ['owner only', 'delete', 'owner', 200],
       ['owner only', 'delete', 'staff', 403],
       ['owner only', 'delete', 'viewer', 403],
-      ['owner only', 'delete', 'key', 200],
     ];
 
     it.each(matrix)(
@@ -336,9 +321,10 @@ describe('Admin accounts over HTTP (in-memory adapters)', () => {
         await seed('biz-a', 'viewer@example.com', 'viewer');
         const call =
           server()[method as 'get' | 'post' | 'patch' | 'delete']('/api/probe');
-        const res = await (role === 'key'
-          ? call.set('Authorization', `Bearer ${KEY}`)
-          : call.set('Cookie', await login(`${role}@example.com`)));
+        const res = await call.set(
+          'Cookie',
+          await login(`${role}@example.com`),
+        );
         expect(res.status).toBe(status);
         if (status === 403) {
           expect(res.body).toMatchObject({
@@ -370,38 +356,20 @@ describe('Admin accounts over HTTP (in-memory adapters)', () => {
     });
   });
 
-  describe('the legacy key', () => {
-    it('keeps working as an owner while the business has not turned it off', async () => {
-      await server()
-        .get('/api/probe')
-        .set('Authorization', `Bearer ${KEY}`)
-        .expect(200);
-      await server()
-        .get('/api/admin/users')
-        .set('Authorization', `Bearer ${KEY}`)
-        .expect(200);
-    });
-
-    it('can be turned off for one business with ADMIN_KEY_DISABLED_TENANTS', async () => {
-      process.env.ADMIN_KEY_DISABLED_TENANTS = 'biz-b, other';
-      await server()
-        .get('/api/probe')
-        .set('X-Tenant', 'biz-b')
-        .set('Authorization', `Bearer ${KEY}`)
-        .expect(401);
-      await server()
-        .get('/api/probe')
-        .set('X-Tenant', 'biz-a')
-        .set('Authorization', `Bearer ${KEY}`)
-        .expect(200);
-      await seed('biz-b', 'bea@example.com', 'owner');
-      const cookie = await login('bea@example.com', 'biz-b');
-      await server()
-        .get('/api/probe')
-        .set('X-Tenant', 'biz-b')
-        .set('Cookie', cookie)
-        .expect(200);
-    });
+  describe('the shared key is gone (spec 41)', () => {
+    it.each([`Bearer ${KEY}`, 'Bearer anything', 'bearer x'])(
+      'answers 401 to "Authorization: %s" on every admin route',
+      async (header) => {
+        await server()
+          .get('/api/probe')
+          .set('Authorization', header)
+          .expect(401);
+        await server()
+          .get('/api/admin/users')
+          .set('Authorization', header)
+          .expect(401);
+      },
+    );
   });
 
   describe('one business per account', () => {
@@ -449,7 +417,7 @@ describe('Admin accounts over HTTP (in-memory adapters)', () => {
       const res = await server()
         .get('/api/admin/users')
         .set('X-Tenant', 'biz-a')
-        .set('Authorization', `Bearer ${KEY}`)
+        .set('Cookie', await login('ana@example.com', 'biz-a'))
         .expect(200);
       expect((res.body as { email: string }[]).map((u) => u.email)).toEqual([
         'ana@example.com',

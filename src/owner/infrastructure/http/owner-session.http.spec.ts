@@ -8,6 +8,7 @@ import { NodeSessionTokens } from '../../../auth/infrastructure/crypto/node-sess
 import { ScryptPasswordHasher } from '../../../auth/infrastructure/crypto/scrypt-password-hasher';
 import { configureApp } from '../../../main';
 import { CLOCK } from '../../../shared/application/clock.port';
+import { RateLimiter } from '../../../shared/application/rate-limiter.port';
 import { SlidingWindowRateLimiter } from '../../../shared/infrastructure/rate-limit/sliding-window-rate-limiter';
 import {
   OWNER_LOGIN_LIMITER,
@@ -34,8 +35,13 @@ describe('the owner session (spec 27)', () => {
   let app: NestExpressApplication;
   let create: CreateOwnerUseCase;
   const clock = { now: () => new Date() };
+  let limiter: RateLimiter;
 
   beforeEach(async () => {
+    limiter = new SlidingWindowRateLimiter(clock, {
+      max: 5,
+      windowMs: 60_000,
+    });
     const users = new InMemoryOwnerUserRepository();
     const sessions = new InMemoryOwnerSessionRepository();
     const moduleRef = await Test.createTestingModule({
@@ -50,10 +56,10 @@ describe('the owner session (spec 27)', () => {
         { provide: CLOCK, useValue: clock },
         {
           provide: OWNER_LOGIN_LIMITER,
-          useValue: new SlidingWindowRateLimiter(clock, {
-            max: 5,
-            windowMs: 60_000,
-          }),
+          useValue: {
+            tryConsume: (key: string) => limiter.tryConsume(key),
+            retryAfter: (key: string) => limiter.retryAfter(key),
+          },
         },
         LoginOwnerUseCase,
         LogoutOwnerUseCase,
@@ -125,5 +131,17 @@ describe('the owner session (spec 27)', () => {
   it('answers 429 after 5 attempts from the same IP', async () => {
     for (let i = 0; i < 5; i++) await login('wrong-password-1').expect(401);
     await login().expect(429);
+  });
+
+  it('answers 503 and does not log in when the attempts cannot be counted (MongoDB down)', async () => {
+    limiter = {
+      tryConsume: () => Promise.reject(new Error('mongo is down')),
+      retryAfter: () => Promise.reject(new Error('mongo is down')),
+    };
+    const res = await login().expect(503);
+    expect(res.headers['set-cookie']).toBeUndefined();
+    expect((res.body as { message: string }).message).toBe(
+      'No pudimos verificar el inicio de sesión. Probá de nuevo en unos minutos.',
+    );
   });
 });

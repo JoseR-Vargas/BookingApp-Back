@@ -9,6 +9,7 @@ import {
   HttpStatus,
   Inject,
   Ip,
+  Logger,
   Req,
   Post,
   Res,
@@ -22,6 +23,7 @@ import {
   sessionCookieOptions,
 } from '../../../auth/infrastructure/http/session-cookie';
 import { RateLimiter } from '../../../shared/application/rate-limiter.port';
+import { consumeOrUnavailable } from '../../../shared/infrastructure/http/rate-limit.edge';
 import { AuthenticateOwnerSessionUseCase } from '../../application/use-cases/authenticate-owner-session.use-case';
 import { LoginOwnerUseCase } from '../../application/use-cases/login-owner.use-case';
 import { LogoutOwnerUseCase } from '../../application/use-cases/logout-owner.use-case';
@@ -45,6 +47,8 @@ const toPublic = (owner: OwnerUser): PublicOwner => ({
 /** Login, session and logout of the owner of the platform (spec 27). */
 @Controller('owner/session')
 export class OwnerSessionController {
+  private readonly logger = new Logger(OwnerSessionController.name);
+
   constructor(
     private readonly login: LoginOwnerUseCase,
     private readonly logout: LogoutOwnerUseCase,
@@ -60,7 +64,10 @@ export class OwnerSessionController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<{ ok: true; owner: PublicOwner }> {
-    if (!this.limiter.tryConsume(ip || 'unknown')) {
+    // A login whose attempts cannot be counted fails closed with 503 (spec 41).
+    if (
+      !(await consumeOrUnavailable(this.limiter, ip || 'unknown', this.logger))
+    ) {
       throw new HttpException(
         OWNER_MESSAGES.tooManyAttempts,
         HttpStatus.TOO_MANY_REQUESTS,

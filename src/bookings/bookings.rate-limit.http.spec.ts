@@ -3,22 +3,24 @@ import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
 import { PUBLIC_RATE_LIMITER } from '../shared/application/rate-limiter.port';
 import { SlidingWindowRateLimiter } from '../shared/infrastructure/rate-limit/sliding-window-rate-limiter';
+import {
+  adminAuthTestProviders,
+  adminSessionCookie,
+} from '../auth/admin-session.testing';
 import { buildBookings } from './bookings.testing';
 import { BookingsController } from './infrastructure/http/bookings.controller';
 
 /** `POST /api/bookings` is limited per IP; the admin routes are not (spec 22). */
 describe('Bookings HTTP rate limit', () => {
-  const KEY = 'bookings-rate-limit-test-key';
   let app: INestApplication;
-  let savedKey: string | undefined;
+  let cookie: string;
   const bookings = buildBookings();
 
   beforeAll(async () => {
-    savedKey = process.env.ADMIN_API_KEY;
-    process.env.ADMIN_API_KEY = KEY;
     const moduleRef = await Test.createTestingModule({
       controllers: [BookingsController],
       providers: [
+        ...adminAuthTestProviders(),
         ...[
           bookings.create,
           bookings.list,
@@ -46,12 +48,11 @@ describe('Bookings HTTP rate limit', () => {
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api');
     await app.init();
+    cookie = await adminSessionCookie(app);
   });
 
   afterAll(async () => {
     await app.close();
-    if (savedKey === undefined) delete process.env.ADMIN_API_KEY;
-    else process.env.ADMIN_API_KEY = savedKey;
   });
 
   it('answers 429 to the third booking from one IP, but never to the admin list', async () => {
@@ -66,10 +67,7 @@ describe('Bookings HTTP rate limit', () => {
       message: 'Demasiadas peticiones. Intenta más tarde.',
     });
     for (let i = 0; i < 5; i++) {
-      await http
-        .get('/api/bookings')
-        .set('Authorization', `Bearer ${KEY}`)
-        .expect(200);
+      await http.get('/api/bookings').set('Cookie', cookie).expect(200);
     }
   });
 });

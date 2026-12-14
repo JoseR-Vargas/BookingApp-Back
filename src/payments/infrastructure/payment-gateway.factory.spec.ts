@@ -51,8 +51,10 @@ describe('selectPaymentGateway (PAYMENT_GATEWAY)', () => {
       const warn = jest.fn();
       const chosen = selectPaymentGateway({ NODE_ENV: 'production' }, { warn });
       expect(chosen).toBeInstanceOf(FakePaymentGateway);
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn.mock.calls[0][0]).toContain('no payment can be collected');
+      expect(warn.mock.calls.map((call) => call[0] as string)).toEqual([
+        'PAYMENT_GATEWAY is not "mercadopago" in production: paid plans cannot be charged',
+        expect.stringContaining('no payment can be collected'),
+      ]);
       // A webhook signed with the well-known development secret is refused.
       expect(
         chosen.verifySignature(
@@ -62,13 +64,17 @@ describe('selectPaymentGateway (PAYMENT_GATEWAY)', () => {
       ).toBe(false);
     });
 
-    it('does not warn when a secret is configured', () => {
+    it('does not warn about the secret when one is configured, only that plans cannot be charged', () => {
       const warn = jest.fn();
       selectPaymentGateway(
         { NODE_ENV: 'production', PAYMENT_WEBHOOK_SECRET: 's' },
         { warn },
       );
-      expect(warn).not.toHaveBeenCalled();
+      expect(warn.mock.calls).toEqual([
+        [
+          'PAYMENT_GATEWAY is not "mercadopago" in production: paid plans cannot be charged',
+        ],
+      ]);
     });
   });
 

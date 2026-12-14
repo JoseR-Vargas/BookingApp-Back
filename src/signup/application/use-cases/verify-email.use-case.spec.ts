@@ -116,8 +116,9 @@ describe('ResendVerificationUseCase (spec 34)', () => {
       {
         tryConsume: (key) => {
           hits.set(key, (hits.get(key) ?? 0) + 1);
-          return hits.get(key)! <= 3;
+          return Promise.resolve(hits.get(key)! <= 3);
         },
+        retryAfter: () => Promise.resolve(0),
       },
     );
     return { ...base, resend };

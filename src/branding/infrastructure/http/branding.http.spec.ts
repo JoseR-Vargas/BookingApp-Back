@@ -12,6 +12,10 @@ import {
   bodyOf,
   inMemoryBrandingProviders,
 } from './branding-http.testing';
+import {
+  adminAuthTestProviders,
+  adminSessionCookie,
+} from '../../../auth/admin-session.testing';
 
 const LOGO_ERROR = 'El logo debe ser PNG, JPG o WebP de hasta 200 KB.';
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -38,36 +42,34 @@ const COLORS = {
  * change to the use cases or the domain IS the database-swap proof.
  */
 describe('Branding HTTP contract (swap proof: in-memory adapter bound)', () => {
-  const KEY = 'branding-test-key';
-  const auth = { Authorization: `Bearer ${KEY}` };
+  const auth: { Cookie?: string } = {};
   let app: INestApplication;
   let model: InMemoryBrandingRepository;
-  let saved: string | undefined;
 
   const server = () => request(app.getHttpServer() as Server);
 
   beforeEach(async () => {
-    saved = process.env.ADMIN_API_KEY;
-    process.env.ADMIN_API_KEY = KEY;
     model = new InMemoryBrandingRepository();
     const moduleRef = await Test.createTestingModule({
       controllers: BRANDING_CONTROLLERS,
-      providers: inMemoryBrandingProviders(model),
+      providers: [
+        ...adminAuthTestProviders(),
+        ...inMemoryBrandingProviders(model),
+      ],
     }).compile();
     app = moduleRef.createNestApplication();
     app.useGlobalFilters(new DomainErrorFilter());
     app.setGlobalPrefix('api');
     await app.init();
+    auth.Cookie = await adminSessionCookie(app);
   });
 
   afterEach(async () => {
     await app.close();
-    if (saved === undefined) delete process.env.ADMIN_API_KEY;
-    else process.env.ADMIN_API_KEY = saved;
   });
 
   describe('public', () => {
-    it('GET /api/branding answers the defaults without a key', async () => {
+    it('GET /api/branding answers the defaults without a session', async () => {
       const res = await server().get('/api/branding').expect(200);
       expect(res.body).toEqual({
         businessName: null,
@@ -114,13 +116,16 @@ describe('Branding HTTP contract (swap proof: in-memory adapter bound)', () => {
       ['delete', '/api/admin/branding/logo'],
     ];
 
-    it.each(routes)('%s %s answers 401 without a key', async (method, path) => {
-      await server()[method](path).expect(401);
-      expect(model.docs).toHaveLength(0);
-    });
+    it.each(routes)(
+      '%s %s answers 401 without a session',
+      async (method, path) => {
+        await server()[method](path).expect(401);
+        expect(model.docs).toHaveLength(0);
+      },
+    );
 
     it.each(routes)(
-      '%s %s answers 401 with a wrong key',
+      '%s %s answers 401 to a Bearer token',
       async (method, path) => {
         await server()
           [method](path)
@@ -278,8 +283,7 @@ describe('Branding HTTP contract (swap proof: in-memory adapter bound)', () => {
 
 /** An infrastructure failure (the database is down) is not a business failure. */
 describe('Branding HTTP: infrastructure failures', () => {
-  const KEY = 'branding-test-key';
-  const auth = { Authorization: `Bearer ${KEY}` };
+  const auth: { Cookie?: string } = {};
   const down = () => {
     throw new Error('connection refused');
   };
@@ -290,16 +294,14 @@ describe('Branding HTTP: infrastructure failures', () => {
     deleteLogo: down,
   };
   let app: INestApplication;
-  let saved: string | undefined;
 
   const server = () => request(app.getHttpServer() as Server);
 
   beforeEach(async () => {
-    saved = process.env.ADMIN_API_KEY;
-    process.env.ADMIN_API_KEY = KEY;
     const moduleRef = await Test.createTestingModule({
       controllers: BRANDING_CONTROLLERS,
       providers: [
+        ...adminAuthTestProviders(),
         ...inMemoryBrandingProviders(new InMemoryBrandingRepository()),
         { provide: BRANDING_READER, useValue: brokenRepository },
         { provide: BRANDING_WRITER, useValue: brokenRepository },
@@ -310,12 +312,11 @@ describe('Branding HTTP: infrastructure failures', () => {
     app.useGlobalFilters(new DomainErrorFilter());
     app.setGlobalPrefix('api');
     await app.init();
+    auth.Cookie = await adminSessionCookie(app);
   });
 
   afterEach(async () => {
     await app.close();
-    if (saved === undefined) delete process.env.ADMIN_API_KEY;
-    else process.env.ADMIN_API_KEY = saved;
   });
 
   const internalError = { statusCode: 500, message: 'Internal server error' };

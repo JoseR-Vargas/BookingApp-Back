@@ -1,7 +1,9 @@
 import { Global, Module } from '@nestjs/common';
 import { PUBLIC_RATE_LIMITER } from '../../application/rate-limiter.port';
-import { SystemClock } from '../system.clock';
-import { SlidingWindowRateLimiter } from './sliding-window-rate-limiter';
+import {
+  RateLimitStoreModule,
+  mongoRateLimiterProvider,
+} from './rate-limit-store.module';
 
 /** 120 requests per minute per IP on the public routes (spec 22). */
 export const DEFAULT_PUBLIC_RATE_LIMIT = { max: 120, windowMs: 60_000 };
@@ -18,17 +20,18 @@ export function publicRateLimit(
 }
 
 /**
- * One limiter for the whole process, so the three public routes count
- * against the same per-IP budget.
+ * One limiter for the whole application, so the three public routes count
+ * against the same per-IP budget. It counts in MongoDB (spec 41), so every
+ * instance of the backend shares it.
  */
 @Global()
 @Module({
+  imports: [RateLimitStoreModule],
   providers: [
-    {
-      provide: PUBLIC_RATE_LIMITER,
-      useFactory: () =>
-        new SlidingWindowRateLimiter(new SystemClock(), publicRateLimit()),
-    },
+    mongoRateLimiterProvider(PUBLIC_RATE_LIMITER, () => ({
+      scope: 'public',
+      ...publicRateLimit(),
+    })),
   ],
   exports: [PUBLIC_RATE_LIMITER],
 })

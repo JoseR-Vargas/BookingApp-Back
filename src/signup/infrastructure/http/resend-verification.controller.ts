@@ -8,7 +8,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { AdminKeyGuard } from '../../../auth/admin-key.guard';
+import { AdminAuthGuard } from '../../../auth/admin-auth.guard';
 import type { AdminRequest } from '../../../auth/infrastructure/http/admin-actor';
 import { Roles } from '../../../auth/infrastructure/http/roles.decorator';
 import { respond } from '../../../shared/infrastructure/http/respond';
@@ -19,7 +19,7 @@ import {
 
 /** "Send me the link again" of the panel (spec 34). Owner only; the link goes to the email of the account. */
 @Controller('admin/email')
-@UseGuards(AdminKeyGuard)
+@UseGuards(AdminAuthGuard)
 @Roles('owner')
 export class ResendVerificationController {
   constructor(private readonly resend: ResendVerificationUseCase) {}

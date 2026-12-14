@@ -83,7 +83,7 @@ Public:
   `GET /api/public-availability`: see [booking-slots.md](./booking-slots.md) and
   [public-availability.md](./public-availability.md).
 
-Admin (`ADMIN_API_KEY`):
+Admin (session of an admin account):
 
 - `GET /api/admin/catalog`: adds every location with `active`, and `locations` on each
   professional (stored ids, inactive ones included).

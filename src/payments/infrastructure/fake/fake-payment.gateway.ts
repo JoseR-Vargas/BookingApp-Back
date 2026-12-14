@@ -47,6 +47,11 @@ export class FakePaymentGateway implements PaymentGateway {
     return Promise.resolve({ externalPaymentId, checkoutUrl: url.toString() });
   }
 
+  /** The signature this gateway would send for `rawBody` (the simulated checkout pays with it). */
+  sign(rawBody: string): string {
+    return signFakeWebhook(this.config.secret, rawBody);
+  }
+
   verifySignature(rawBody: string, signature: string | undefined): boolean {
     if (!signature) return false;
     const expected = Buffer.from(signFakeWebhook(this.config.secret, rawBody));

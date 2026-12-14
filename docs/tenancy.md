@@ -21,9 +21,8 @@ each repository, so a forgotten filter cannot leak data.
   stays global.
 - `admin_sessions` also has a TTL index on `expiresAt` (it cannot start with
   `tenantId`).
-- The shared admin key can be turned off per business with
-  `ADMIN_KEY_DISABLED_TENANTS` (slugs, comma separated) once it has an owner
-  (`npm run admin:create`).
+- There is no shared admin key (spec 41): every business is entered with an
+  account of its own (`npm run admin:create`).
 - The collections of the bot of WhatsApp were removed with the bot (the owner
   decided): nothing outside the six collections above is scoped.
 

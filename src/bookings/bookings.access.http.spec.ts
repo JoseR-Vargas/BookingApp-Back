@@ -1,25 +1,28 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
+import {
+  adminAuthTestProviders,
+  adminSessionCookie,
+} from '../auth/admin-session.testing';
 import { BookingsController } from './infrastructure/http/bookings.controller';
 import { buildBookings } from './bookings.testing';
 
-/** Which /bookings routes need the admin key and which stay public. */
+/** Which /bookings routes need an admin session and which stay public. */
 describe('Bookings HTTP access control', () => {
-  const KEY = 'bookings-access-test-key';
   const TOKEN = 'a'.repeat(43);
   const ID = '507f1f77bcf86cd799439011';
 
   let app: INestApplication;
-  let savedKey: string | undefined;
+  let cookie: string;
   let bookings: ReturnType<typeof buildBookings>;
 
   beforeAll(async () => {
-    savedKey = process.env.ADMIN_API_KEY;
     bookings = buildBookings();
     const moduleRef = await Test.createTestingModule({
       controllers: [BookingsController],
       providers: [
+        ...adminAuthTestProviders(),
         { provide: bookings.create.constructor, useValue: bookings.create },
         { provide: bookings.list.constructor, useValue: bookings.list },
         {
@@ -50,17 +53,15 @@ describe('Bookings HTTP access control', () => {
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api');
     await app.init();
+    cookie = await adminSessionCookie(app);
   });
 
   beforeEach(() => {
     jest.clearAllMocks();
-    process.env.ADMIN_API_KEY = KEY;
   });
 
   afterAll(async () => {
     await app.close();
-    if (savedKey === undefined) delete process.env.ADMIN_API_KEY;
-    else process.env.ADMIN_API_KEY = savedKey;
   });
 
   const http = () => request(app.getHttpServer());
@@ -78,34 +79,25 @@ describe('Bookings HTTP access control', () => {
   ];
 
   describe('admin routes', () => {
-    it('answers 401 without an Authorization header', async () => {
+    it('answers 401 without a session', async () => {
       for (const [method, path] of protectedRoutes) {
         await call(method, path).expect(401);
       }
     });
 
-    it('answers 401 with a wrong key', async () => {
-      for (const [method, path] of protectedRoutes) {
-        await call(method, path)
-          .set('Authorization', 'Bearer wrong-key')
-          .expect(401);
-      }
-    });
+    it.each(['Bearer wrong-key', 'Bearer whatever'])(
+      'answers 401 to "Authorization: %s" (the shared key is gone)',
+      async (header) => {
+        for (const [method, path] of protectedRoutes) {
+          await call(method, path).set('Authorization', header).expect(401);
+        }
+      },
+    );
 
-    it('answers 401 for every key when ADMIN_API_KEY is unset', async () => {
-      delete process.env.ADMIN_API_KEY;
+    it('reaches the handler with an admin session', async () => {
       for (const [method, path] of protectedRoutes) {
         await call(method, path)
-          .set('Authorization', 'Bearer whatever')
-          .expect(401);
-      }
-      process.env.ADMIN_API_KEY = KEY;
-    });
-
-    it('reaches the handler with the right key', async () => {
-      for (const [method, path] of protectedRoutes) {
-        await call(method, path)
-          .set('Authorization', `Bearer ${KEY}`)
+          .set('Cookie', cookie)
           .expect((res) => expect(res.status).toBeLessThan(300));
       }
     });

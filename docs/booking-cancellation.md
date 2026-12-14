@@ -43,7 +43,7 @@ Email and socket are best effort: a failure is logged and never fails the cancel
 ## Access control
 
 `GET /api/bookings`, `/statistics`, `/:id`, `PATCH` and `DELETE` require
-`Authorization: Bearer <ADMIN_API_KEY>`. Public: `POST /api/bookings`, `POST /api/bookings/availability`
+the session cookie of an admin account (spec 20; there is no shared key since spec 41). Public: `POST /api/bookings`, `POST /api/bookings/availability`
 and the two cancel routes.
 
 ## Configuration
@@ -52,7 +52,6 @@ and the two cancel routes.
 | -------- | ---------- | ---------- |
 | `BUSINESS_TIMEZONE` | Judging the one-minute cutoff | Cancel endpoints answer `503` |
 | `PUBLIC_APP_URL` | The link in the confirmation email | The email is sent without the cancel block |
-| `ADMIN_API_KEY` | The admin routes above | They answer `401` |
 
 ## Existing bookings
 
