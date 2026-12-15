@@ -26,6 +26,25 @@ import { LoginAdminUseCase } from './application/use-cases/login-admin.use-case'
 import { LogoutAdminUseCase } from './application/use-cases/logout-admin.use-case';
 import { RotateAdminPasswordUseCase } from './application/use-cases/rotate-admin-password.use-case';
 import { BillingModule } from '../billing/billing.module';
+import { EmailModule } from '../email/email.module';
+import {
+  PASSWORD_FORGOT_LIMIT,
+  PASSWORD_FORGOT_LIMITER,
+} from './application/ports/password-forgot-limiter.port';
+import {
+  PASSWORD_RESET_ISSUER,
+  PASSWORD_RESET_MAILER,
+  PASSWORD_RESET_REDEEMER,
+} from './application/ports/password-reset.ports';
+import { RequestPasswordResetUseCase } from './application/use-cases/request-password-reset.use-case';
+import { ResetAdminPasswordUseCase } from './application/use-cases/reset-admin-password.use-case';
+import { AdminPasswordController } from './infrastructure/http/admin-password.controller';
+import { EmailPasswordResetMailer } from './infrastructure/mail/email-password-reset.mailer';
+import {
+  AdminPasswordResetRecord,
+  AdminPasswordResetSchema,
+} from './infrastructure/persistence/mongo/admin-password-reset.entity';
+import { MongoPasswordResetRepository } from './infrastructure/persistence/mongo/mongo-password-reset.repository';
 import { TenancyModule } from '../tenancy/tenancy.module';
 import { NodeSessionTokens } from './infrastructure/crypto/node-session-tokens';
 import { ScryptPasswordHasher } from './infrastructure/crypto/scrypt-password-hasher';
@@ -56,15 +75,19 @@ import { MongoAdminUserRepository } from './infrastructure/persistence/mongo/mon
     BillingModule,
     // The failed logins per email count in MongoDB (spec 41).
     RateLimitStoreModule,
+    // The mailer and the public address of the business: the link to change a password (spec 42).
+    EmailModule,
     MongooseModule.forFeature([
       { name: AdminUserRecord.name, schema: AdminUserSchema },
       { name: AdminSessionRecord.name, schema: AdminSessionSchema },
+      { name: AdminPasswordResetRecord.name, schema: AdminPasswordResetSchema },
     ]),
   ],
   controllers: [
     AdminSessionController,
     AdminLoginController,
     AdminUsersController,
+    AdminPasswordController,
   ],
   providers: [
     MongoAdminUserRepository,
@@ -76,6 +99,20 @@ import { MongoAdminUserRepository } from './infrastructure/persistence/mongo/mon
     { provide: PASSWORD_HASHER, useClass: ScryptPasswordHasher },
     { provide: SESSION_TOKENS, useClass: NodeSessionTokens },
     { provide: CLOCK, useClass: SystemClock },
+    MongoPasswordResetRepository,
+    {
+      provide: PASSWORD_RESET_ISSUER,
+      useExisting: MongoPasswordResetRepository,
+    },
+    {
+      provide: PASSWORD_RESET_REDEEMER,
+      useExisting: MongoPasswordResetRepository,
+    },
+    { provide: PASSWORD_RESET_MAILER, useClass: EmailPasswordResetMailer },
+    mongoRateLimiterProvider(PASSWORD_FORGOT_LIMITER, () => ({
+      scope: 'password-forgot',
+      ...PASSWORD_FORGOT_LIMIT,
+    })),
     mongoRateLimiterProvider(ADMIN_LOGIN_EMAIL_LIMITER, () => ({
       scope: 'admin-login-email',
       ...ADMIN_LOGIN_EMAIL_LIMIT,
@@ -88,6 +125,8 @@ import { MongoAdminUserRepository } from './infrastructure/persistence/mongo/mon
     ChangeAdminUserRoleUseCase,
     DeactivateAdminUserUseCase,
     RotateAdminPasswordUseCase,
+    RequestPasswordResetUseCase,
+    ResetAdminPasswordUseCase,
   ],
   exports: [
     // The owner of the platform (spec 27) hashes passwords and issues tokens the same way.

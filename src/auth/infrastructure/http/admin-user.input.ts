@@ -1,3 +1,10 @@
+import { z } from 'zod';
+import {
+  MAX_EMAIL_LENGTH,
+  text,
+} from '../../../shared/infrastructure/http/input-schemas';
+import { parseInput } from '../../../shared/infrastructure/http/parse-input';
+import { MAX_PASSWORD_LENGTH } from '../../domain/admin-user.rules';
 import {
   ADMIN_MESSAGES,
   InvalidAdminUserError,
@@ -28,14 +35,25 @@ export const parseRoleInput = (body: unknown): unknown => bodyOf(body).role;
 export const parsePasswordInput = (body: unknown): unknown =>
   bodyOf(body).password;
 
-/** `POST /admin/session`: a body that is not an object is a failed login, not a 400. */
+/** `POST /admin/session` and `POST /owner/session` (spec 42): one text each, within its cap. */
+export const loginSchema = z.object({
+  email: text(MAX_EMAIL_LENGTH).optional(),
+  password: text(MAX_PASSWORD_LENGTH).optional(),
+});
+
+/**
+ * `POST /admin/session`: a value of another type or over its cap is a 400 (spec 42). A body that
+ * is not an object, or a missing field, is still a failed login (401), the same as a wrong
+ * password, so the answer never says which.
+ */
 export function parseLoginInput(body: unknown): {
   email: unknown;
   password: unknown;
 } {
   const fields =
     typeof body === 'object' && body !== null && !Array.isArray(body)
-      ? (body as Record<string, unknown>)
+      ? body
       : {};
-  return { email: fields.email, password: fields.password };
+  const { email, password } = parseInput(loginSchema, fields);
+  return { email, password };
 }

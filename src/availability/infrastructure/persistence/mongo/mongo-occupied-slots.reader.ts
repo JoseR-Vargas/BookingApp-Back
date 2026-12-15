@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, trusted } from 'mongoose';
 import { Booking } from '../../../../bookings/schemas/booking.schema';
 import { OccupiedSlotsReader } from '../../../application/ports/occupied-slots.reader';
 import { OccupiedBooking } from '../../../domain/availability';
@@ -28,8 +28,8 @@ export class MongoOccupiedSlotsReader implements OccupiedSlotsReader {
       .find(
         {
           date,
-          'professional.id': { $in: professionalIds },
-          status: { $ne: 'cancelled' },
+          'professional.id': trusted({ $in: professionalIds }),
+          status: trusted({ $ne: 'cancelled' }),
         },
         { 'professional.id': 1, slots: 1 },
       )

@@ -1,3 +1,4 @@
+import { trusted } from 'mongoose';
 import { WeeklySchedule } from '../catalog/catalog.config';
 import { CountAffectedBookingsUseCase } from './application/use-cases/count-affected-bookings.use-case';
 import { MongoUpcomingBookingsReader } from './infrastructure/mongo-upcoming-bookings.reader';
@@ -154,7 +155,10 @@ describe('ScheduleImpactService', () => {
     await service.countAffected(schedule, '2026-10-19');
 
     expect(bookingModel.find).toHaveBeenCalledWith(
-      { date: { $gte: '2026-10-19' }, status: { $ne: 'cancelled' } },
+      {
+        date: trusted({ $gte: '2026-10-19' }),
+        status: trusted({ $ne: 'cancelled' }),
+      },
       { date: 1, time: 1, slots: 1 },
     );
   });
@@ -220,7 +224,10 @@ describe('ScheduleImpactService', () => {
       await service.countAffected(schedule, '2026-10-19', scope);
 
       expect(bookingModel.find).toHaveBeenCalledWith(
-        { date: { $gte: '2026-10-19' }, status: { $ne: 'cancelled' } },
+        {
+          date: trusted({ $gte: '2026-10-19' }),
+          status: trusted({ $ne: 'cancelled' }),
+        },
         { date: 1, time: 1, slots: 1, 'location.id': 1 },
       );
     });

@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Body,
   Controller,
   HttpCode,
   HttpException,
@@ -11,6 +12,8 @@ import {
 import { AdminAuthGuard } from '../../../auth/admin-auth.guard';
 import type { AdminRequest } from '../../../auth/infrastructure/http/admin-actor';
 import { Roles } from '../../../auth/infrastructure/http/roles.decorator';
+import { z } from 'zod';
+import { parseInput } from '../../../shared/infrastructure/http/parse-input';
 import { respond } from '../../../shared/infrastructure/http/respond';
 import {
   ResendVerificationUseCase,
@@ -18,6 +21,9 @@ import {
 } from '../../application/use-cases/resend-verification.use-case';
 
 /** "Send me the link again" of the panel (spec 34). Owner only; the link goes to the email of the account. */
+/** The request carries no data (the link goes to the email of the session): any key is dropped. */
+const resendBodySchema = z.object({});
+
 @Controller('admin/email')
 @UseGuards(AdminAuthGuard)
 @Roles('owner')
@@ -26,7 +32,11 @@ export class ResendVerificationController {
 
   @Post('resend')
   @HttpCode(200)
-  async send(@Req() request: AdminRequest): Promise<{ ok: true }> {
+  async send(
+    @Req() request: AdminRequest,
+    @Body() body: unknown,
+  ): Promise<{ ok: true }> {
+    parseInput(resendBodySchema, body ?? {});
     const actor = request.adminActor;
     if (actor?.kind !== 'session') {
       throw new BadRequestException(

@@ -9,6 +9,21 @@ import {
   ADMIN_LOGIN_EMAIL_LIMIT,
   ADMIN_LOGIN_EMAIL_LIMITER,
 } from './application/ports/admin-login-limiter.port';
+import {
+  PASSWORD_FORGOT_LIMIT,
+  PASSWORD_FORGOT_LIMITER,
+} from './application/ports/password-forgot-limiter.port';
+import {
+  PASSWORD_RESET_ISSUER,
+  PASSWORD_RESET_MAILER,
+  PASSWORD_RESET_REDEEMER,
+  PasswordResetMailer,
+} from './application/ports/password-reset.ports';
+import { RequestPasswordResetUseCase } from './application/use-cases/request-password-reset.use-case';
+import { ResetAdminPasswordUseCase } from './application/use-cases/reset-admin-password.use-case';
+import { AdminPasswordController } from './infrastructure/http/admin-password.controller';
+import { InMemoryPasswordResetRepository } from './infrastructure/persistence/in-memory/in-memory-password-reset.repository';
+import { RecordingPasswordResetMailer } from './password-reset.testing';
 import { ADMIN_SESSION_READER } from './application/ports/admin-session.reader';
 import { ADMIN_SESSION_WRITER } from './application/ports/admin-session.writer';
 import { ADMIN_USER_READER } from './application/ports/admin-user.reader';
@@ -35,6 +50,7 @@ export const AUTH_CONTROLLERS = [
   AdminSessionController,
   AdminLoginController,
   AdminUsersController,
+  AdminPasswordController,
 ];
 
 export const AUTH_USE_CASES = [
@@ -46,6 +62,8 @@ export const AUTH_USE_CASES = [
   ChangeAdminUserRoleUseCase,
   DeactivateAdminUserUseCase,
   RotateAdminPasswordUseCase,
+  RequestPasswordResetUseCase,
+  ResetAdminPasswordUseCase,
 ];
 
 /** Binds every auth port to the in-memory adapters (the swap proof). */
@@ -53,7 +71,12 @@ export function inMemoryAuthProviders(
   users: InMemoryAdminUserRepository,
   sessions: InMemoryAdminSessionRepository,
   clock: Clock,
+  reset: {
+    resets?: InMemoryPasswordResetRepository;
+    mailer?: PasswordResetMailer;
+  } = {},
 ): Provider[] {
+  const resets = reset.resets ?? new InMemoryPasswordResetRepository();
   return [
     { provide: ADMIN_USER_READER, useValue: users },
     { provide: ADMIN_USER_WRITER, useValue: users },
@@ -65,6 +88,17 @@ export function inMemoryAuthProviders(
     {
       provide: ADMIN_LOGIN_EMAIL_LIMITER,
       useValue: new SlidingWindowRateLimiter(clock, ADMIN_LOGIN_EMAIL_LIMIT),
+    },
+    // The links to change a password (spec 42).
+    { provide: PASSWORD_RESET_ISSUER, useValue: resets },
+    { provide: PASSWORD_RESET_REDEEMER, useValue: resets },
+    {
+      provide: PASSWORD_RESET_MAILER,
+      useValue: reset.mailer ?? new RecordingPasswordResetMailer(),
+    },
+    {
+      provide: PASSWORD_FORGOT_LIMITER,
+      useValue: new SlidingWindowRateLimiter(clock, PASSWORD_FORGOT_LIMIT),
     },
     ...AUTH_USE_CASES,
   ];

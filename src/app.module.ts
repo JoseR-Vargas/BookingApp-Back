@@ -18,6 +18,11 @@ import { PublicRateLimitModule } from './shared/infrastructure/rate-limit/public
 import { RemindersModule } from './reminders/reminders.module';
 import { PlatformModule } from './platform/platform.module';
 import { OwnerModule } from './owner/owner.module';
+import { hardenMongoose } from './shared/infrastructure/mongo/mongoose-hardening';
+
+// Before the connection is configured: a filter operator that comes from a request is matched as
+// data (spec 42).
+hardenMongoose();
 
 @Module({
   imports: [

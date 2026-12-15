@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, trusted } from 'mongoose';
 import { Booking } from '../../../bookings/schemas/booking.schema';
 import { BookingActivity } from '../../application/ports/booking-activity.port';
 
@@ -23,7 +23,7 @@ export class MongoBookingActivityAdapter implements BookingActivity {
       .countDocuments({
         'professional.id': professionalId,
         status: 'confirmed',
-        date: { $gte: today },
+        date: trusted({ $gte: today }),
       })
       .exec();
   }
@@ -43,7 +43,7 @@ export class MongoBookingActivityAdapter implements BookingActivity {
       .countDocuments({
         'services.id': serviceId,
         status: 'confirmed',
-        date: { $gte: today },
+        date: trusted({ $gte: today }),
       })
       .exec();
   }

@@ -1,4 +1,4 @@
-import { Connection, Model, Types } from 'mongoose';
+import { Connection, Model, Types, trusted } from 'mongoose';
 import {
   clearTestCollections,
   closeTestMongo,
@@ -113,9 +113,9 @@ describe('tenantScope plugin (real Mongo)', () => {
   it('insertMany stamps every document', async () => {
     await asTenant(A, () => model.insertMany([service('uno'), service('dos')]));
     await asTenant(B, async () =>
-      expect(await model.find({ id: { $in: ['uno', 'dos'] } }).exec()).toEqual(
-        [],
-      ),
+      expect(
+        await model.find({ id: trusted({ $in: ['uno', 'dos'] }) }).exec(),
+      ).toEqual([]),
     );
   });
 

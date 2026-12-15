@@ -14,6 +14,7 @@ export const ADMIN_MESSAGES = {
   userNotFound: 'Usuario no encontrado.',
   lastOwner: 'Debe quedar al menos un propietario activo en el negocio.',
   forbiddenRole: 'No tienes permiso para realizar esta acción.',
+  invalidResetLink: 'El enlace no es válido o ya venció. Pedí uno nuevo.',
 } as const;
 
 /** The data of an account breaks a rule. */
@@ -58,5 +59,15 @@ export class AdminEmailTakenError extends DomainError {
 export class LastOwnerError extends DomainError {
   constructor() {
     super('conflict', ADMIN_MESSAGES.lastOwner);
+  }
+}
+
+/**
+ * The link to change the password is unknown, expired, already used or of another business
+ * (spec 42). One message for every cause.
+ */
+export class InvalidResetLinkError extends DomainError {
+  constructor() {
+    super('validation', ADMIN_MESSAGES.invalidResetLink);
   }
 }

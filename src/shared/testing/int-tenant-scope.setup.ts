@@ -14,7 +14,12 @@ process.env.MAIL_PORT = '1';
 // The confirmation of the email and the one trial per mailbox (spec 34) are off here: there is no mail to
 // confirm. The tests of that rule turn it on.
 process.env.EMAIL_VERIFICATION = 'off';
+import { hardenMongoose } from '../infrastructure/mongo/mongoose-hardening';
 import { tenantScopeStorage } from '../infrastructure/tenancy/tenant-scope.storage';
+
+// Like production (spec 42): every integration test runs with `sanitizeFilter` on, so an operator a
+// repository forgot to mark as trusted breaks here instead of in production.
+hardenMongoose();
 
 type Fn = (...args: unknown[]) => unknown;
 

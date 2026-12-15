@@ -1,4 +1,9 @@
+import { z } from 'zod';
 import { Result, err, ok } from '../../../shared/domain/result';
+import {
+  MAX_ENTITY_ID_LENGTH,
+  text,
+} from '../../../shared/infrastructure/http/input-schemas';
 import { checkDate } from '../../domain/day-availability.rules';
 import {
   InvalidDate,
@@ -48,3 +53,23 @@ export function parseAvailabilityQuery(
     locationId: cleanQueryValue(locationId),
   });
 }
+
+/** `?serviceIds=a,b,c`: 20 ids of at most 100 characters and their commas. */
+const MAX_SERVICE_IDS_LENGTH = 2000;
+
+/**
+ * The query of `GET /availability` as types and caps (spec 42): each value is one text or absent,
+ * never a list or an object. The format of the date and of the list stay in the rules below, with
+ * their messages.
+ */
+export const availabilityQuerySchema = z.object({
+  date: text('YYYY-MM-DD'.length).optional(),
+  serviceIds: text(MAX_SERVICE_IDS_LENGTH).optional(),
+  locationId: text(MAX_ENTITY_ID_LENGTH).optional(),
+});
+
+/** The query of `GET /public-availability` (spec 42). */
+export const publicAvailabilityQuerySchema = z.object({
+  serviceId: text(MAX_ENTITY_ID_LENGTH).optional(),
+  locationId: text(MAX_ENTITY_ID_LENGTH).optional(),
+});

@@ -1,3 +1,4 @@
+import { trusted } from 'mongoose';
 import { BadRequestException } from '@nestjs/common';
 import { getModelToken } from '@nestjs/mongoose';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -88,8 +89,9 @@ describe('AvailabilityService', () => {
     ];
     expect(filter).toEqual({
       date: '2026-10-19',
-      'professional.id': { $in: ['alex-garcia', 'maria-lopez'] },
-      status: { $ne: 'cancelled' },
+      'professional.id': trusted({ $in: ['alex-garcia', 'maria-lopez'] }),
+      // The operators the reader writes are marked trusted for `sanitizeFilter` (spec 42).
+      status: trusted({ $ne: 'cancelled' }),
     });
     expect(projection).not.toHaveProperty('client');
   });

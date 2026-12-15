@@ -14,6 +14,8 @@ import {
   HttpCode,
   HttpException,
   HttpStatus,
+  InternalServerErrorException,
+  Logger,
   NotFoundException,
   Param,
   Patch,
@@ -25,6 +27,7 @@ import { AdminAuthGuard } from '../../../auth/admin-auth.guard';
 import { Roles } from '../../../auth/infrastructure/http/roles.decorator';
 import { DomainError } from '../../../shared/domain/domain-error';
 import { Result } from '../../../shared/domain/result';
+import { parseInput } from '../../../shared/infrastructure/http/parse-input';
 import { PublicRateLimitGuard } from '../../../shared/infrastructure/http/public-rate-limit.guard';
 import { CancelBookingByTokenUseCase } from '../../application/use-cases/cancel-booking-by-token.use-case';
 import { CheckSlotUseCase } from '../../application/use-cases/check-slot.use-case';
@@ -36,7 +39,18 @@ import { GetStatisticsUseCase } from '../../application/use-cases/get-statistics
 import { ListBookingsUseCase } from '../../application/use-cases/list-bookings.use-case';
 import { ListRecentBookingIdsUseCase } from '../../application/use-cases/list-recent-booking-ids.use-case';
 import { UpdateBookingUseCase } from '../../application/use-cases/update-booking.use-case';
+import {
+  cancelTokenSchema,
+  checkSlotSchema,
+  createBookingSchema,
+} from './booking.input';
 import { toBookingJson, toCreatedBookingJson } from './booking.presenter';
+
+/** The 500 of the bookings (spec 42): the detail goes to the log, never to the client. */
+export const BOOKING_INTERNAL_ERROR_MESSAGE =
+  'Error interno. Probá de nuevo en unos minutos.';
+
+const logger = new Logger('BookingsController');
 
 /** The Nest exception each kind means: the body is the one the API has always sent. */
 const BY_KIND = {
@@ -56,11 +70,15 @@ function toHttpException(error: unknown): HttpException {
   if (error instanceof HttpException) {
     return error;
   }
-  const message = (error as { message?: string })?.message;
-  return new HttpException(
-    message || 'Error interno del servidor al procesar la reserva',
-    HttpStatus.INTERNAL_SERVER_ERROR,
+  logger.error(
+    `Unexpected booking error: ${
+      error instanceof Error ? (error.stack ?? error.message) : String(error)
+    }`,
   );
+  return new InternalServerErrorException({
+    statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
+    message: BOOKING_INTERNAL_ERROR_MESSAGE,
+  });
 }
 
 /** Runs a use case and unwraps its Result, or fails with the matching HTTP error. */
@@ -96,9 +114,8 @@ export class BookingsController {
   @Post()
   @UseGuards(PublicRateLimitGuard)
   async create(@Body() body: unknown) {
-    const created = await unwrap(() =>
-      this.createBooking.execute(body as never),
-    );
+    const input = parseInput(createBookingSchema, body);
+    const created = await unwrap(() => this.createBooking.execute(input));
     return toCreatedBookingJson(created.booking, created.cancelToken);
   }
 
@@ -108,13 +125,15 @@ export class BookingsController {
    */
   @Get('cancel/:token')
   getCancellation(@Param('token') token: string) {
-    return unwrap(() => this.getCancellationUseCase.execute(token));
+    const input = parseInput(cancelTokenSchema, { token });
+    return unwrap(() => this.getCancellationUseCase.execute(input.token));
   }
 
   @Post('cancel/:token')
   @HttpCode(HttpStatus.OK)
   cancel(@Param('token') token: string) {
-    return unwrap(() => this.cancelBookingUseCase.execute(token));
+    const input = parseInput(cancelTokenSchema, { token });
+    return unwrap(() => this.cancelBookingUseCase.execute(input.token));
   }
 
   @UseGuards(AdminAuthGuard)
@@ -124,17 +143,9 @@ export class BookingsController {
   }
 
   @Post('availability')
-  checkAvailability(
-    @Body()
-    body: {
-      date: string;
-      time: string;
-      professionalId: string;
-      serviceIds: string[];
-      locationId?: string;
-    },
-  ) {
-    return unwrap(() => this.checkSlot.execute(body));
+  checkAvailability(@Body() body: unknown) {
+    const input = parseInput(checkSlotSchema, body);
+    return unwrap(() => this.checkSlot.execute(input));
   }
 
   @UseGuards(AdminAuthGuard)

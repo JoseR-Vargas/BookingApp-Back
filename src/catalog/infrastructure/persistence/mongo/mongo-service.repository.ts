@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, trusted } from 'mongoose';
 import { ListScope } from '../../../application/ports/list-scope';
 import { ServiceReader } from '../../../application/ports/service.reader';
 import { ServiceWriter } from '../../../application/ports/service.writer';
@@ -41,7 +41,7 @@ export class MongoServiceRepository implements ServiceReader, ServiceWriter {
 
   async findActiveByIds(ids: string[]): Promise<Service[]> {
     const records = await this.model
-      .find({ id: { $in: ids }, active: true })
+      .find({ id: trusted({ $in: ids }), active: true })
       .lean<ServiceRecord[]>()
       .exec();
     return records.map(toService);

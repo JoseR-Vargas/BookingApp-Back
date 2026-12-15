@@ -179,6 +179,35 @@ previous style and are migrated one per spec. Do not extend the previous style i
   tests and fails with a clear message when MongoDB is unreachable: start it with
   `docker start booking-e2e-mongo`.
 
+## Input validation (spec 42)
+
+The public doors (bookings, cancel by token, `GET /api/availability`, `GET /api/public-availability`),
+the logins (`/api/admin/session`, `/api/owner/session`), the signup, the resend and the check of the
+verification link, and the two password routes validate their input with **zod** before the use
+case. The schemas live in `infrastructure/http` of each module (shared pieces in
+`src/shared/infrastructure/http/input-schemas.ts`); `domain/` and `application/` never import zod
+(`architecture.spec.ts` checks every module).
+
+`parseInput(schema, input)` (`src/shared/infrastructure/http/parse-input.ts`) answers the typed
+value, with the unknown keys dropped, or a 400 with the names of the fields that broke it (the key
+of the field itself: `phone` inside `client`), never the detail of zod:
+
+```json
+{ "statusCode": 400, "message": "Datos inválidos.", "fields": ["phone", "notes"] }
+```
+
+A text never accepts an object, so no `{"$gt": ""}` reaches MongoDB. The schemas check types and
+caps (public booking: name 1-80, email up to 254, phone up to 30, notes up to 500, date `YYYY-MM-DD`,
+time `HH:MM`, catalog ids `[A-Za-z0-9_-]{1,100}`); a missing field keeps the message of its domain
+rule.
+
+Second barrier: `mongoose.set('sanitizeFilter', true)` runs when `app.module.ts` loads (and in the
+setup of the integration tests). An operator inside a filter value is wrapped in `$eq`, so the
+repositories mark the operators they write on purpose with `trusted(...)` from mongoose.
+
+The unexpected 500 of the bookings answers `Error interno. Probá de nuevo en unos minutos.` and
+logs the detail.
+
 ## Tenant context (spec 18)
 
 The business a request belongs to travels through the `TenantContext` and

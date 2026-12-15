@@ -5,7 +5,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, trusted } from 'mongoose';
 import { Booking } from '../../bookings/infrastructure/persistence/mongo/booking.entity';
 import { ScheduledBooking } from '../domain/schedule-impact.rules';
 import { UpcomingBookingsReader } from '../application/ports/upcoming-bookings.reader';
@@ -22,7 +22,10 @@ export class MongoUpcomingBookingsReader implements UpcomingBookingsReader {
   ): Promise<ScheduledBooking[]> {
     const bookings = await this.bookingModel
       .find(
-        { date: { $gte: today }, status: { $ne: 'cancelled' } },
+        {
+          date: trusted({ $gte: today }),
+          status: trusted({ $ne: 'cancelled' }),
+        },
         scope
           ? { date: 1, time: 1, slots: 1, 'location.id': 1 }
           : { date: 1, time: 1, slots: 1 },

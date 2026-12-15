@@ -5,7 +5,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, trusted } from 'mongoose';
 import { Booking } from './booking.entity';
 import { BookingActivityReader } from '../../../application/ports/booking-activity.reader';
 
@@ -23,8 +23,8 @@ export class MongoBookingActivityReader implements BookingActivityReader {
     const bookings = await this.model
       .find({
         date,
-        status: { $ne: 'cancelled' },
-        'professional.id': { $in: professionalIds },
+        status: trusted({ $ne: 'cancelled' }),
+        'professional.id': trusted({ $in: professionalIds }),
       })
       .select('date professional.id slots')
       .lean<{ date: string; professional: { id: string }; slots: string[] }[]>()
@@ -44,7 +44,7 @@ export class MongoBookingActivityReader implements BookingActivityReader {
       .countDocuments({
         'professional.id': professionalId,
         status: 'confirmed',
-        date: { $gte: today },
+        date: trusted({ $gte: today }),
       })
       .exec();
   }
@@ -64,7 +64,7 @@ export class MongoBookingActivityReader implements BookingActivityReader {
       .countDocuments({
         'services.id': serviceId,
         status: 'confirmed',
-        date: { $gte: today },
+        date: trusted({ $gte: today }),
       })
       .exec();
   }

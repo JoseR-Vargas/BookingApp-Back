@@ -24,6 +24,8 @@ const FRAMEWORK_PACKAGES = [
   'express',
   'socket.io',
   'nodemailer',
+  // The input schemas belong to infrastructure/http (spec 42).
+  'zod',
 ];
 const DOMAIN_FORBIDDEN_PACKAGES = ['@nestjs', ...FRAMEWORK_PACKAGES];
 const APPLICATION_FORBIDDEN_PACKAGES = [
@@ -33,6 +35,7 @@ const APPLICATION_FORBIDDEN_PACKAGES = [
   'express',
   'socket.io',
   'nodemailer',
+  'zod',
 ];
 const APPLICATION_NEST_PACKAGE = '@nestjs/common';
 // `Optional` marks a collaborator a use case works without (the cache, the storage gate: spec 22).
