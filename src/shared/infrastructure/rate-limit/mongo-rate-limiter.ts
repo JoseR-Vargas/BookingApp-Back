@@ -3,7 +3,7 @@
 // fixed window: the window of an attempt is `floor(now / windowMs)`, so one document and one atomic
 // operation per attempt are enough, and every backend instance shares the same counter.
 import { Clock } from '../../application/clock.port';
-import { RateLimiter } from '../../application/rate-limiter.port';
+import { RefundableRateLimiter } from '../../application/rate-limiter.port';
 import { MongoRateLimitStore } from './mongo-rate-limit.store';
 
 export {
@@ -19,7 +19,7 @@ export interface RateLimitPolicy {
   windowMs: number;
 }
 
-export class MongoRateLimiter implements RateLimiter {
+export class MongoRateLimiter implements RefundableRateLimiter {
   constructor(
     private readonly store: MongoRateLimitStore,
     private readonly clock: Clock,
@@ -30,6 +30,10 @@ export class MongoRateLimiter implements RateLimiter {
     const { id, end } = this.window(key);
     const count = await this.store.increment(id, end);
     return count <= this.policy.max;
+  }
+
+  async refund(key: string): Promise<void> {
+    await this.store.decrement(this.window(key).id);
   }
 
   async retryAfter(key: string): Promise<number> {

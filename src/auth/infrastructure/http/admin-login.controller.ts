@@ -13,9 +13,10 @@ import {
   Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { RateLimiter } from '../../../shared/application/rate-limiter.port';
+import { RefundableRateLimiter } from '../../../shared/application/rate-limiter.port';
 import {
   consumeOrUnavailable,
+  refundOrLog,
   retryAfterOrUnavailable,
 } from '../../../shared/infrastructure/http/rate-limit.edge';
 import { ADMIN_LOGIN_EMAIL_LIMITER } from '../../application/ports/admin-login-limiter.port';
@@ -51,6 +52,9 @@ const emailKey = (email: unknown): string | null =>
  * (spec 41): past the limit it answers 429 with `Retry-After` BEFORE checking
  * the password, the same for an email that exists and one that does not. When
  * the counter cannot be reached it fails closed with 503.
+ * Every attempt is reserved atomically before the password is checked and
+ * given back when it did not fail: reading the count first and adding after a
+ * failure let concurrent requests through (independent verification, spec 41).
  */
 @Controller('admin/session')
 export class AdminLoginController {
@@ -60,7 +64,7 @@ export class AdminLoginController {
     private readonly login: LoginAdminUseCase,
     private readonly logout: LogoutAdminUseCase,
     @Inject(ADMIN_LOGIN_EMAIL_LIMITER)
-    private readonly emailLimiter: RateLimiter,
+    private readonly emailLimiter: RefundableRateLimiter,
   ) {}
 
   @Post()
@@ -74,13 +78,18 @@ export class AdminLoginController {
     const input = parseLoginInput(body);
     const key = emailKey(input.email);
     if (key !== null) {
-      const wait = await retryAfterOrUnavailable(
+      const reserved = await consumeOrUnavailable(
         this.emailLimiter,
         key,
         this.logger,
       );
-      if (wait > 0) {
-        response.setHeader('Retry-After', String(wait));
+      if (!reserved) {
+        const wait = await retryAfterOrUnavailable(
+          this.emailLimiter,
+          key,
+          this.logger,
+        );
+        response.setHeader('Retry-After', String(Math.max(1, wait)));
         throw new HttpException(
           ADMIN_LOGIN_LIMITED_MESSAGE,
           HttpStatus.TOO_MANY_REQUESTS,
@@ -91,12 +100,10 @@ export class AdminLoginController {
       ...input,
       userAgent: userAgent?.slice(0, MAX_USER_AGENT),
     });
-    if (
-      key !== null &&
-      !result.ok &&
-      result.error instanceof InvalidCredentialsError
-    ) {
-      await consumeOrUnavailable(this.emailLimiter, key, this.logger);
+    const failed =
+      !result.ok && result.error instanceof InvalidCredentialsError;
+    if (key !== null && !failed) {
+      await refundOrLog(this.emailLimiter, key, this.logger);
     }
     const outcome = respondAuth(result);
     response.cookie(

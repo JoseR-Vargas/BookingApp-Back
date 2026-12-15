@@ -3,7 +3,10 @@
 // closed with 503, because a login without a limit is a risk; a public route fails open and logs,
 // because a business whose agenda is down loses bookings.
 import { Logger, ServiceUnavailableException } from '@nestjs/common';
-import { RateLimiter } from '../../application/rate-limiter.port';
+import {
+  RateLimiter,
+  RefundableRateLimiter,
+} from '../../application/rate-limiter.port';
 
 /** The 503 of a login whose attempts cannot be counted. */
 export const RATE_LIMIT_UNAVAILABLE_MESSAGE =
@@ -39,6 +42,24 @@ export async function consumeOrAllow(
       `Rate limiter unavailable, request allowed: ${reasonOf(error)}`,
     );
     return true;
+  }
+}
+
+/**
+ * Gives back an attempt reserved by a login that did not fail. When the counter cannot be reached it
+ * only logs: the login already succeeded, and an attempt counted twice is harmless.
+ */
+export async function refundOrLog(
+  limiter: RefundableRateLimiter,
+  key: string,
+  logger: Logger,
+): Promise<void> {
+  try {
+    await limiter.refund(key);
+  } catch (error) {
+    logger.warn(
+      `Rate limiter unavailable, attempt not refunded: ${reasonOf(error)}`,
+    );
   }
 }
 

@@ -1,5 +1,5 @@
 import { Clock } from '../../application/clock.port';
-import { RateLimiter } from '../../application/rate-limiter.port';
+import { RefundableRateLimiter } from '../../application/rate-limiter.port';
 
 export interface RateLimit {
   /** Attempts allowed per window and key. */
@@ -15,7 +15,7 @@ export interface RateLimit {
  * Keys whose attempts all left the window are swept at most once per window,
  * so the map never grows with every IP ever seen.
  */
-export class SlidingWindowRateLimiter implements RateLimiter {
+export class SlidingWindowRateLimiter implements RefundableRateLimiter {
   private readonly attempts = new Map<string, number[]>();
   private lastSweep: number | null = null;
 
@@ -26,6 +26,12 @@ export class SlidingWindowRateLimiter implements RateLimiter {
 
   tryConsume(key: string): Promise<boolean> {
     return Promise.resolve(this.consume(key));
+  }
+
+  refund(key: string): Promise<void> {
+    const recent = this.attempts.get(key);
+    if (recent && recent.length > 0) recent.pop();
+    return Promise.resolve();
   }
 
   retryAfter(key: string): Promise<number> {
