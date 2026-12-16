@@ -222,6 +222,21 @@ describe('admin password reset', () => {
       await login('ana@example.com', NEW_PASSWORD).expect(200);
     });
 
+    it('lets only one of two concurrent resets with the same token succeed (spec 42 probe)', async () => {
+      await forgot('ana@example.com').expect(202);
+      const token = lastToken();
+      await app.listen(0); // one listening server: concurrent supertest calls otherwise reset connections
+      const statuses = (
+        await Promise.all([
+          reset(token, NEW_PASSWORD),
+          reset(token, 'a-third-password'),
+        ])
+      )
+        .map((res) => res.status)
+        .sort();
+      expect(statuses).toEqual([200, 400]);
+    });
+
     it('invalidates the earlier links of the account when a new one is asked for', async () => {
       await forgot('ana@example.com').expect(202);
       const old = lastToken();

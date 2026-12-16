@@ -102,4 +102,37 @@ describe('MongoPasswordResetRepository', () => {
       repo.findByTokenHash({ $ne: 'x' } as unknown as string),
     ).rejects.toThrow(/Cast to string failed/);
   });
+
+  it('lets exactly one of 10 concurrent claims of a link win (spec 42, independent verification probe)', async () => {
+    await clearTestCollections(connection);
+    const repo = new MongoPasswordResetRepository(await modelOf());
+    await repo.create({
+      userId: '0123456789abcdef01234567',
+      tokenHash: 'race-hash',
+      createdAt: new Date('2026-12-15T10:00:00Z'),
+      expiresAt: new Date('2099-12-15T10:30:00Z'),
+    });
+    const link = await repo.findByTokenHash('race-hash');
+    if (!link) throw new Error('the link was not stored');
+    const claims = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        repo.markUsed(link.id, new Date('2026-12-15T10:05:00Z')),
+      ),
+    );
+    expect(claims.filter(Boolean)).toHaveLength(1);
+  });
+
+  it('never runs an operator sent as the token hash (sanitizeFilter, spec 42 probe)', async () => {
+    await clearTestCollections(connection);
+    const repo = new MongoPasswordResetRepository(await modelOf());
+    await repo.create({
+      userId: '0123456789abcdef01234567',
+      tokenHash: 'a-real-hash',
+      createdAt: new Date('2026-12-15T10:00:00Z'),
+      expiresAt: new Date('2099-12-15T10:30:00Z'),
+    });
+    await expect(
+      repo.findByTokenHash({ $ne: null } as unknown as string),
+    ).rejects.toThrow(/Cast to string/);
+  });
 });
