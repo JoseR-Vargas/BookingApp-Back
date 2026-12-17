@@ -57,3 +57,7 @@ pids
 # Diagnostic reports (https://nodejs.org/api/report.html)
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
+
+# Conflict copies created by iCloud/Finder sync ("name 2.ext", "folder 2"): never commit them.
+* [0-9].*
+* [0-9]
