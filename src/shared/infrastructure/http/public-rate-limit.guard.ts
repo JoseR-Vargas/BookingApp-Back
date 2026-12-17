@@ -1,3 +1,4 @@
+import { clientIp } from './client-ip';
 import {
   CanActivate,
   ExecutionContext,
@@ -24,8 +25,8 @@ export const PUBLIC_RATE_LIMITED_MESSAGE =
  * (`/availability`, `/public-availability`, `POST /bookings`). Admin routes
  * and the WhatsApp webhook do not use it. The limiter is `@Optional` so a
  * module tested in isolation does not need it; `PublicRateLimitModule` binds
- * it in the application. Behind a proxy configure Express `trust proxy`, or
- * every client shares the proxy's IP. When the shared counter (MongoDB) cannot
+ * it in the application. The key is `clientIp` (checked behind the Vercel
+ * proxy, spec 41). When the shared counter (MongoDB) cannot
  * be reached the request passes and the failure is logged (spec 41): a
  * business whose agenda is down loses bookings.
  */
@@ -44,7 +45,7 @@ export class PublicRateLimitGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<Request>();
     const allowed = await consumeOrAllow(
       this.limiter,
-      request.ip || 'unknown',
+      clientIp(request),
       this.logger,
     );
     if (!allowed) {

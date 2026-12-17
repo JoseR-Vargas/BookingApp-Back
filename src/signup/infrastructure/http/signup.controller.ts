@@ -6,13 +6,13 @@ import {
   HttpException,
   HttpStatus,
   Inject,
-  Ip,
   Logger,
   Req,
   Post,
   Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { clientIp } from '../../../shared/infrastructure/http/client-ip';
 import {
   PublicAdminUser,
   toPublicAdminUser,
@@ -55,7 +55,6 @@ export class SignupController {
   @HttpCode(201)
   async create(
     @Body() body: unknown,
-    @Ip() ip: string,
     @Req() request: Request,
     @Headers('user-agent') userAgent: string | undefined,
     @Res({ passthrough: true }) response: Response,
@@ -67,7 +66,11 @@ export class SignupController {
   }> {
     // A signup whose attempts cannot be counted fails closed with 503 (spec 41).
     if (
-      !(await consumeOrUnavailable(this.limiter, ip || 'unknown', this.logger))
+      !(await consumeOrUnavailable(
+        this.limiter,
+        clientIp(request),
+        this.logger,
+      ))
     ) {
       throw new HttpException(
         SIGNUP_RATE_LIMITED_MESSAGE,

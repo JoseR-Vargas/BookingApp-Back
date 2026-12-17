@@ -8,13 +8,13 @@ import {
   HttpException,
   HttpStatus,
   Inject,
-  Ip,
   Logger,
   Req,
   Post,
   Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { clientIp } from '../../../shared/infrastructure/http/client-ip';
 import { parseLoginInput } from '../../../auth/infrastructure/http/admin-user.input';
 import { respondAuth } from '../../../auth/infrastructure/http/respond-auth';
 import {
@@ -60,13 +60,16 @@ export class OwnerSessionController {
   @HttpCode(200)
   async enter(
     @Body() body: unknown,
-    @Ip() ip: string,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<{ ok: true; owner: PublicOwner }> {
     // A login whose attempts cannot be counted fails closed with 503 (spec 41).
     if (
-      !(await consumeOrUnavailable(this.limiter, ip || 'unknown', this.logger))
+      !(await consumeOrUnavailable(
+        this.limiter,
+        clientIp(request),
+        this.logger,
+      ))
     ) {
       throw new HttpException(
         OWNER_MESSAGES.tooManyAttempts,
