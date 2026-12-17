@@ -1,15 +1,20 @@
-import { Server } from 'node:http';
-import { INestApplication, Logger } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { NextFunction, Request, Response } from 'express';
 import * as request from 'supertest';
-import { RefundableRateLimiter } from '../shared/application/rate-limiter.port';
+import {
+  RateLimiter,
+  RefundableRateLimiter,
+} from '../shared/application/rate-limiter.port';
 import { DomainErrorFilter } from '../shared/infrastructure/http/domain-error.filter';
 import { SlidingWindowRateLimiter } from '../shared/infrastructure/rate-limit/sliding-window-rate-limiter';
 import { tenantScopeStorage } from '../shared/infrastructure/tenancy/tenant-scope.storage';
 import {
   ADMIN_LOGIN_EMAIL_LIMIT,
   ADMIN_LOGIN_EMAIL_LIMITER,
+  ADMIN_LOGIN_IP_LIMIT,
+  ADMIN_LOGIN_IP_LIMITER,
 } from './application/ports/admin-login-limiter.port';
 import { CreateAdminUserUseCase } from './application/use-cases/create-admin-user.use-case';
 import { LoginAdminUseCase } from './application/use-cases/login-admin.use-case';
@@ -23,18 +28,20 @@ const WINDOW_SECONDS = 15 * 60;
 
 /** `POST /api/admin/session`: 5 failed attempts per email every 15 minutes (spec 41, S4). */
 describe('admin login attempts per email', () => {
-  let app: INestApplication;
+  let app: NestExpressApplication;
   let now: number;
   let limiter: RefundableRateLimiter;
+  let ipLimiter: RateLimiter;
   const clock = { now: () => new Date(now) };
 
-  const server = () => request(app.getHttpServer() as Server);
+  const server = () => request(app.getHttpServer());
   const login = (email: string, password: string) =>
     server().post('/api/admin/session').send({ email, password });
 
   beforeEach(async () => {
     now = Date.parse('2026-12-14T10:00:00Z');
     limiter = new SlidingWindowRateLimiter(clock, ADMIN_LOGIN_EMAIL_LIMIT);
+    ipLimiter = new SlidingWindowRateLimiter(clock, ADMIN_LOGIN_IP_LIMIT);
     const moduleRef = await Test.createTestingModule({
       controllers: AUTH_CONTROLLERS,
       providers: [
@@ -51,9 +58,18 @@ describe('admin login attempts per email', () => {
             refund: (key: string) => limiter.refund(key),
           },
         },
+        {
+          provide: ADMIN_LOGIN_IP_LIMITER,
+          useValue: {
+            tryConsume: (key: string) => ipLimiter.tryConsume(key),
+            retryAfter: (key: string) => ipLimiter.retryAfter(key),
+          },
+        },
       ],
     }).compile();
-    app = moduleRef.createNestApplication();
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    // As in main.ts: behind the Vercel proxy the client address is the last X-Forwarded-For entry.
+    app.set('trust proxy', 1);
     app.use((_req: Request, _res: Response, next: NextFunction) =>
       tenantScopeStorage.run({ tenantId: 'biz-a', slug: 'biz-a' }, next),
     );
@@ -209,5 +225,66 @@ describe('admin login attempts per email', () => {
       refund: () => Promise.resolve(),
     };
     await login('ana@example.com', 'wrong-password').expect(503);
+  });
+
+  /** 20 attempts per IP every 15 minutes, successful or not (spec 41, S4 per-IP part). */
+  describe('per IP', () => {
+    const IP_A = '203.0.113.10';
+    const IP_B = '203.0.113.20';
+    const loginFrom = (ip: string, email: string, password: string) =>
+      server()
+        .post('/api/admin/session')
+        .set('X-Forwarded-For', ip)
+        .send({ email, password });
+    // Different emails, so the per-email limit (5 failures) never answers first.
+    const emailOf = (i: number) => `user${i}@example.com`;
+
+    it('answers the 21st attempt of an IP with 429 and Retry-After, whatever the emails', async () => {
+      for (let i = 0; i < 20; i++)
+        await loginFrom(IP_A, emailOf(i), 'wrong-password').expect(401);
+      expectTooMany(await loginFrom(IP_A, 'ana@example.com', PASSWORD));
+    });
+
+    it('counts the successful logins too, and a success does not clear the count', async () => {
+      for (let i = 0; i < 19; i++)
+        await loginFrom(IP_A, 'ana@example.com', PASSWORD).expect(200);
+      await loginFrom(IP_A, emailOf(1), 'wrong-password').expect(401);
+      expectTooMany(await loginFrom(IP_A, 'ana@example.com', PASSWORD));
+    });
+
+    it('refuses before checking the password and without counting a failure for the email', async () => {
+      for (let i = 0; i < 20; i++)
+        await loginFrom(IP_A, emailOf(i), 'wrong-password').expect(401);
+      const verify = jest.spyOn(LoginAdminUseCase.prototype, 'execute');
+      for (let i = 0; i < 6; i++)
+        await loginFrom(IP_A, 'ana@example.com', 'wrong-password').expect(429);
+      expect(verify).not.toHaveBeenCalled();
+      await loginFrom(IP_B, 'ana@example.com', PASSWORD).expect(200);
+    });
+
+    it('keeps the IPs apart', async () => {
+      for (let i = 0; i < 20; i++)
+        await loginFrom(IP_A, emailOf(i), 'wrong-password').expect(401);
+      await loginFrom(IP_B, 'ana@example.com', PASSWORD).expect(200);
+    });
+
+    it('lets the IP try again once the window is over', async () => {
+      for (let i = 0; i < 20; i++)
+        await loginFrom(IP_A, emailOf(i), 'wrong-password').expect(401);
+      await loginFrom(IP_A, 'ana@example.com', PASSWORD).expect(429);
+      now += WINDOW_SECONDS * 1000;
+      await loginFrom(IP_A, 'ana@example.com', PASSWORD).expect(200);
+    });
+
+    it('answers 503 and does not log in when the IP attempts cannot be counted (MongoDB down)', async () => {
+      jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      ipLimiter = {
+        tryConsume: () => Promise.reject(new Error('mongo is down')),
+        retryAfter: () => Promise.reject(new Error('mongo is down')),
+      };
+      const res = await loginFrom(IP_A, 'ana@example.com', PASSWORD);
+      expect(res.status).toBe(503);
+      expect(res.headers['set-cookie']).toBeUndefined();
+    });
   });
 });

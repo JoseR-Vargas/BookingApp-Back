@@ -11,6 +11,7 @@ after 30 days without connections. This is how the app stays inside it.
 | Availability cache (per process) | 60 s           | `AVAILABILITY_CACHE_TTL_SECONDS` (`0` turns it off) |
 | Public requests per IP       | 120 per minute     | `PUBLIC_RATE_LIMIT_PER_MINUTE`     |
 | Signup attempts per IP       | 5 per hour         | `SIGNUP_RATE_LIMIT_MAX`            |
+| Admin login attempts per IP  | 20 per 15 minutes  | `ADMIN_LOGIN_IP_LIMIT_MAX`         |
 | Storage quota of a new business | 50 MB (constant) | `DEFAULT_STORAGE_QUOTA_BYTES` in `src/tenancy/domain/storage.rules.ts` |
 | Storage measurement reuse    | 10 min (constant)  | `STORAGE_MEASUREMENT_TTL_MS`       |
 

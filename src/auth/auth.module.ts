@@ -9,6 +9,8 @@ import {
 import {
   ADMIN_LOGIN_EMAIL_LIMIT,
   ADMIN_LOGIN_EMAIL_LIMITER,
+  ADMIN_LOGIN_IP_LIMIT,
+  ADMIN_LOGIN_IP_LIMITER,
 } from './application/ports/admin-login-limiter.port';
 import { AdminSessionController } from './admin-session.controller';
 import { ADMIN_SESSION_READER } from './application/ports/admin-session.reader';
@@ -66,6 +68,17 @@ import { MongoAdminUserRepository } from './infrastructure/persistence/mongo/mon
  * are bound to adapters. It is global because `AdminAuthGuard`, used by the
  * controllers of other modules, needs the session use case.
  */
+/** `ADMIN_LOGIN_IP_LIMIT_MAX` overrides the 20 attempts per IP (tests, staging). */
+export const adminLoginIpLimit = (
+  env: NodeJS.ProcessEnv = process.env,
+): { max: number; windowMs: number } => {
+  const max = Number(env.ADMIN_LOGIN_IP_LIMIT_MAX);
+  return {
+    ...ADMIN_LOGIN_IP_LIMIT,
+    max: Number.isInteger(max) && max > 0 ? max : ADMIN_LOGIN_IP_LIMIT.max,
+  };
+};
+
 @Global()
 @Module({
   imports: [
@@ -116,6 +129,10 @@ import { MongoAdminUserRepository } from './infrastructure/persistence/mongo/mon
     mongoRateLimiterProvider(ADMIN_LOGIN_EMAIL_LIMITER, () => ({
       scope: 'admin-login-email',
       ...ADMIN_LOGIN_EMAIL_LIMIT,
+    })),
+    mongoRateLimiterProvider(ADMIN_LOGIN_IP_LIMITER, () => ({
+      scope: 'admin-login-ip',
+      ...adminLoginIpLimit(),
     })),
     LoginAdminUseCase,
     LogoutAdminUseCase,
