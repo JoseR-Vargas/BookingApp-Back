@@ -218,4 +218,54 @@ describe('POST /api/signup (in-memory adapters)', () => {
     );
     expect(signup.tenants.rows.map((t) => t.slug)).toEqual(['principal']);
   });
+
+  // Spec 42, S3: types and lengths are checked before the signup, which creates nothing.
+  it.each([
+    ['{"$gt": ""} as the email', body({ email: { $gt: '' } }), ['email']],
+    [
+      'a number as the business name',
+      body({ businessName: 5 }),
+      ['businessName'],
+    ],
+    [
+      'a business name over 80 characters',
+      body({ businessName: 'n'.repeat(81) }),
+      ['businessName'],
+    ],
+    [
+      'an admin name over 80 characters',
+      body({ adminName: 'n'.repeat(81) }),
+      ['adminName'],
+    ],
+    [
+      'an email over 254 characters',
+      body({ email: `${'a'.repeat(243)}@example.com` }),
+      ['email'],
+    ],
+    [
+      'a password over 128 characters',
+      body({ password: 'p'.repeat(129) }),
+      ['password'],
+    ],
+    ['an object as the slug', body({ slug: { $ne: null } }), ['slug']],
+    ['an object as the plan', body({ planId: { $ne: null } }), ['planId']],
+  ])(
+    'answers 400 Datos inválidos for %s and creates nothing',
+    async (_n, payload, fields) => {
+      const res = await post(payload);
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({
+        statusCode: 400,
+        message: 'Datos inválidos.',
+        fields,
+      });
+      expect(res.headers['set-cookie']).toBeUndefined();
+      expect(signup.tenants.rows.map((t) => t.slug)).toEqual(['principal']);
+    },
+  );
+
+  it('drops unknown keys and still signs up', async () => {
+    const res = await post({ ...body(), role: 'platform', $where: '1' });
+    expect(res.status).toBe(201);
+  });
 });

@@ -199,7 +199,6 @@ describe('GET /api/availability (in-memory adapters)', () => {
     [`?date=${MONDAY}`, 'serviceIds is required'],
     [`?date=${MONDAY}&serviceIds=`, 'serviceIds is required'],
     [`?date=${MONDAY}&serviceIds=%20%20`, 'serviceIds is required'],
-    [`?date=${MONDAY}&serviceIds=a&serviceIds=b`, 'serviceIds is required'],
     [
       `?date=${MONDAY}&serviceIds=a,,b`,
       'serviceIds must be a comma-separated list of service ids',
@@ -260,5 +259,36 @@ describe('GET /api/availability (in-memory adapters)', () => {
       statusCode: 500,
       message: 'Internal server error',
     });
+  });
+
+  // Spec 42, S2: a value that is not a text, or a text over its cap, never reaches the use case.
+  it.each([
+    [`?date=${MONDAY}&serviceIds=a&serviceIds=b`, ['serviceIds']],
+    [`?date[$gt]=&serviceIds=servicio-basico`, ['date']],
+    [`?date=${MONDAY}&serviceIds[$ne]=x`, ['serviceIds']],
+    [
+      `?date=${MONDAY}&serviceIds=servicio-basico&locationId[$gt]=`,
+      ['locationId'],
+    ],
+    [`?date=${MONDAY}-01&serviceIds=servicio-basico`, ['date']],
+    [`?date=${MONDAY}&serviceIds=${'s'.repeat(2001)}`, ['serviceIds']],
+    [
+      `?date=${MONDAY}&serviceIds=servicio-basico&locationId=${'l'.repeat(101)}`,
+      ['locationId'],
+    ],
+  ])('answers 400 Datos inválidos for %s', async (query, fields) => {
+    const res = await get(query).expect(400);
+
+    expect(res.body).toEqual({
+      statusCode: 400,
+      message: 'Datos inválidos.',
+      fields,
+    });
+  });
+
+  it('ignores unknown query keys', async () => {
+    await get(
+      `?date=${MONDAY}&serviceIds=consulta-inicial&extra[$gt]=1`,
+    ).expect(200);
   });
 });

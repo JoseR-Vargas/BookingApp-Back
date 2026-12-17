@@ -29,7 +29,7 @@ import {
   SignupRateLimiter,
 } from '../../application/ports/signup-rate-limiter.port';
 import { SignUpBusinessUseCase } from '../../application/use-cases/sign-up-business.use-case';
-import { parsePlanChoice, parseSignupInput } from './signup.input';
+import { parseSignupInput } from './signup.input';
 
 const MAX_USER_AGENT = 200;
 
@@ -77,7 +77,6 @@ export class SignupController {
     const outcome = respond(
       await this.signUp.execute({
         ...parseSignupInput(body),
-        planId: parsePlanChoice(body),
         userAgent: userAgent?.slice(0, MAX_USER_AGENT),
       }),
     );

@@ -64,6 +64,8 @@ describe('checkModule (the architecture checker checks itself)', () => {
     ['express', `import { Request } from 'express';`],
     ['socket.io', `import { Server } from 'socket.io';`],
     ['nodemailer', `import * as n from 'nodemailer';`],
+    ['zod (spec 42)', `import { z } from 'zod';`],
+    ['zod subpath (spec 42)', `import { z } from 'zod/v4';`],
     ['application', `import { U } from '../application/use';`],
     ['infrastructure', `import { R } from '../infrastructure/repo';`],
     ['infrastructure via export', `export * from '../infrastructure/repo';`],
@@ -90,6 +92,7 @@ describe('checkModule (the architecture checker checks itself)', () => {
     ['socket.io', `import { Server } from 'socket.io';`],
     ['nodemailer', `import * as n from 'nodemailer';`],
     ['express', `import { Response } from 'express';`],
+    ['zod (spec 42)', `import { z } from 'zod';`],
     [
       'a Nest decorator other than Injectable/Inject',
       `import { Controller } from '@nestjs/common';`,

@@ -144,4 +144,32 @@ describe('the owner session (spec 27)', () => {
       'No pudimos verificar el inicio de sesión. Probá de nuevo en unos minutos.',
     );
   });
+
+  // Spec 42, S3: types and lengths are checked before the login; no cookie is issued.
+  it.each([
+    [
+      '{"$gt": ""} as the email',
+      { email: { $gt: '' }, password: PASSWORD },
+      ['email'],
+    ],
+    [
+      'a password over 128 characters',
+      { email: 'owner@example.com', password: 'p'.repeat(129) },
+      ['password'],
+    ],
+    [
+      'an email over 254 characters',
+      { email: `${'a'.repeat(243)}@example.com`, password: PASSWORD },
+      ['email'],
+    ],
+  ])('answers 400 Datos inválidos for %s', async (_name, body, fields) => {
+    const res = await http().post('/api/owner/session').send(body);
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({
+      statusCode: 400,
+      message: 'Datos inválidos.',
+      fields,
+    });
+    expect(res.headers['set-cookie']).toBeUndefined();
+  });
 });

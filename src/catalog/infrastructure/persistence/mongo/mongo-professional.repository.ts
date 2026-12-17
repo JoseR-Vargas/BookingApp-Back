@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, trusted } from 'mongoose';
 import { ListScope } from '../../../application/ports/list-scope';
 import { ProfessionalPhotoStore } from '../../../application/ports/professional-photo.store';
 import { ProfessionalReader } from '../../../application/ports/professional.reader';
@@ -52,7 +52,7 @@ export class MongoProfessionalRepository
 
   async existingIds(ids: string[]): Promise<string[]> {
     const records = await this.model
-      .find({ id: { $in: ids } })
+      .find({ id: trusted({ $in: ids }) })
       .select('id')
       .lean<ProfessionalRecord[]>()
       .exec();

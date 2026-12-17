@@ -1,27 +1,44 @@
+import { z } from 'zod';
+import { MAX_PASSWORD_LENGTH } from '../../../auth/domain/admin-user.rules';
+import {
+  MAX_EMAIL_LENGTH,
+  text,
+} from '../../../shared/infrastructure/http/input-schemas';
+import { parseInput } from '../../../shared/infrastructure/http/parse-input';
+import {
+  MAX_NAME_LENGTH,
+  MAX_SLUG_LENGTH,
+} from '../../../tenancy/domain/tenant.rules';
 import { SignupDraft } from '../../domain/signup.rules';
 
-/**
- * `POST /signup`: `{ businessName, adminName, email, password, slug? }`. The
- * project does not use class-validator: a body that is not an object reads as
- * an empty one, and the rules of the domain answer the first missing field.
- */
-export function parseSignupInput(body: unknown): SignupDraft {
-  const fields =
-    typeof body === 'object' && body !== null && !Array.isArray(body)
-      ? (body as Record<string, unknown>)
-      : {};
-  return {
-    businessName: fields.businessName,
-    adminName: fields.adminName,
-    email: fields.email,
-    password: fields.password,
-    slug: fields.slug,
-  };
-}
+/** The longest id of a plan the person may choose. */
+const MAX_PLAN_ID_LENGTH = 40;
 
-/** The plan the owner wants to try (spec 35): anything that is not a text reads as none. */
-export function parsePlanChoice(body: unknown): unknown {
-  return typeof body === 'object' && body !== null
-    ? (body as Record<string, unknown>).planId
-    : undefined;
+/**
+ * `POST /signup` (spec 42): every value is a text within its cap; unknown keys are dropped. A
+ * missing field stays a rule of the domain, which answers its own message.
+ */
+export const signupSchema = z.object({
+  businessName: text(MAX_NAME_LENGTH).optional(),
+  adminName: text(MAX_NAME_LENGTH).optional(),
+  email: text(MAX_EMAIL_LENGTH).optional(),
+  password: text(MAX_PASSWORD_LENGTH).optional(),
+  // The slug the person typed is normalized by the domain (spaces, capitals), so it gets room.
+  slug: text(MAX_SLUG_LENGTH * 2).optional(),
+  planId: text(MAX_PLAN_ID_LENGTH).optional(),
+});
+
+/** `POST /signup`: `{ businessName, adminName, email, password, slug?, planId? }`, or a 400. */
+export function parseSignupInput(
+  body: unknown,
+): SignupDraft & { planId?: string } {
+  const input = parseInput(signupSchema, body);
+  return {
+    businessName: input.businessName,
+    adminName: input.adminName,
+    email: input.email,
+    password: input.password,
+    slug: input.slug,
+    planId: input.planId,
+  };
 }

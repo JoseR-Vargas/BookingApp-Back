@@ -198,4 +198,24 @@ describe('GET /api/public-availability', () => {
       days: [],
     });
   });
+
+  // Spec 42, S2: the query is validated before the use case.
+  it.each([
+    ['?serviceId[$ne]=x', ['serviceId']],
+    ['?locationId[$gt]=', ['locationId']],
+    ['?serviceId=a&serviceId=b', ['serviceId']],
+    [`?locationId=${'l'.repeat(101)}`, ['locationId']],
+  ])('answers 400 Datos inválidos for %s', async (query, fields) => {
+    enable();
+
+    const res = await request(app.getHttpServer())
+      .get(`/api/public-availability${query}`)
+      .expect(400);
+
+    expect(res.body).toEqual({
+      statusCode: 400,
+      message: 'Datos inválidos.',
+      fields,
+    });
+  });
 });

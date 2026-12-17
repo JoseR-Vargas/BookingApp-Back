@@ -109,6 +109,25 @@ describe('architecture: whatsapp is gone', () => {
 });
 
 /**
+ * The input schemas live in `infrastructure/http` (spec 42): no `domain/` nor `application/` of ANY
+ * module imports zod, migrated or not.
+ */
+describe('architecture: zod stays in infrastructure', () => {
+  const modules = readdirSync(SRC, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+
+  it('no domain or application imports zod', () => {
+    const violations = modules
+      .flatMap((name) => checkModule(join(SRC, name)))
+      .filter((violation) => /"zod(\/[^"]*)?"/.test(violation.rule))
+      .map((v) => formatViolation(v, SRC));
+    expect(modules).toEqual(expect.arrayContaining(['auth', 'bookings']));
+    expect(violations).toEqual([]);
+  });
+});
+
+/**
  * Every limiter of the application counts in MongoDB (spec 41). The in-memory
  * limiters forget their counts on a cold start and count per instance, so they
  * stay for unit tests only: no module file may bind them.

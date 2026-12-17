@@ -59,6 +59,8 @@ answers `401`. The legacy key counts as owner.
 | `PATCH /api/admin/users/:id/role` | owner | `{role}` |
 | `POST /api/admin/users/:id/deactivate` | owner | revokes its sessions |
 | `PUT /api/admin/users/:id/password` | owner | `{password}`, revokes its sessions |
+| `POST /api/admin/password/forgot` | public (`X-Tenant`) | `{email}` -> always `202 {message}` (spec 42) |
+| `POST /api/admin/password/reset` | public (`X-Tenant`) | `{token, password}` -> `200 {message}`; opens no session (spec 42) |
 
 ## No shared key (spec 41)
 
@@ -71,6 +73,32 @@ The failed logins of `POST /api/admin/session` are limited to 5 per email
 Past the limit it answers 429 with `Retry-After` and
 `Demasiados intentos. Probá de nuevo en unos minutos.`, whether the email exists
 or not. When the counter cannot be reached the login answers 503.
+
+## Forgotten password (spec 42)
+
+Only the accounts of a business use it; the owner of the platform (`/owner`) does not.
+
+- `POST /api/admin/password/forgot` with `X-Tenant` and `{ "email": "ana@example.com" }` always
+  answers `202 { "message": "Si el email tiene una cuenta, te enviamos un enlace para cambiar la contraseña." }`,
+  whether the account exists, is inactive or not. Only an active account gets a mail.
+  - The token is 32 random bytes (base64url); only its SHA-256 (hex) is stored, in
+    `admin_password_resets` (tenant plugin; unique `tokenHash`; TTL on `expiresAt`). It lasts
+    30 minutes, serves once (`usedAt`) and a new request deletes the earlier links of the account.
+  - The mail (`Cambiá tu contraseña de BookingApp`) leaves in the background: the answer never
+    waits for it, and a failure is only logged. The link is the public address of the business
+    plus `/restablecer?token=<token>` (`<url>/n/<slug>/restablecer?...`; the default business keeps
+    the plain URL, like every other mail).
+  - At most 3 requests per email (trimmed, lowercase) every hour, counted in `rate_limits` under
+    the scope `password-forgot`: then `429` with `Retry-After` and
+    `Demasiados intentos. Probá de nuevo en unos minutos.` When the counter cannot be reached: `503`.
+- `POST /api/admin/password/reset` with `X-Tenant` and `{ "token": "...", "password": "..." }`:
+  - `200 { "message": "Listo. Ya podés entrar con tu contraseña nueva." }`: the password changes
+    through `RotateAdminPasswordUseCase`, which closes every session of the account. No session is
+    opened; the person logs in again.
+  - `400 "La contraseña debe tener al menos 10 caracteres."` for a short password (nothing changes,
+    the link keeps working).
+  - `400 "El enlace no es válido o ya venció. Pedí uno nuevo."` for an unknown, expired, used or
+    other-business token, or an account that is no longer active.
 
 ## Bootstrap
 

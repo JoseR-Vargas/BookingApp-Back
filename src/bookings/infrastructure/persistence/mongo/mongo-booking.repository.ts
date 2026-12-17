@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, trusted } from 'mongoose';
 import { OccupiedBooking } from '../../../../availability/domain/availability';
 import { DomainError } from '../../../../shared/domain/domain-error';
 import { Result, err, ok } from '../../../../shared/domain/result';
@@ -80,7 +80,7 @@ export class MongoBookingRepository
 
   findByDateRange(fromDate: string, toDate: string): Promise<Booking[]> {
     return this.model
-      .find({ date: { $gte: fromDate, $lte: toDate } })
+      .find({ date: trusted({ $gte: fromDate, $lte: toDate }) })
       .exec()
       .then((records) => records.map(toDomain));
   }
@@ -93,10 +93,10 @@ export class MongoBookingRepository
     const filter: Record<string, unknown> = {
       date,
       'professional.id': professionalId,
-      status: { $ne: CANCELLED },
+      status: trusted({ $ne: CANCELLED }),
     };
     if (excludeId) {
-      filter._id = { $ne: excludeId };
+      filter._id = trusted({ $ne: excludeId });
     }
     return this.model
       .find(filter, { slots: 1 })
@@ -174,8 +174,8 @@ export class MongoBookingRepository
       .find(
         {
           date,
-          'professional.id': { $in: professionalIds },
-          status: { $ne: CANCELLED },
+          'professional.id': trusted({ $in: professionalIds }),
+          status: trusted({ $ne: CANCELLED }),
         },
         { 'professional.id': 1, slots: 1 },
       )
@@ -196,7 +196,7 @@ export class MongoBookingRepository
       .countDocuments({
         'professional.id': professionalId,
         status: 'confirmed',
-        date: { $gte: today },
+        date: trusted({ $gte: today }),
       })
       .exec();
   }
@@ -216,7 +216,7 @@ export class MongoBookingRepository
       .countDocuments({
         'services.id': serviceId,
         status: 'confirmed',
-        date: { $gte: today },
+        date: trusted({ $gte: today }),
       })
       .exec();
   }
