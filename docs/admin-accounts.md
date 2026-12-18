@@ -68,11 +68,23 @@ answers `401`. The legacy key counts as owner.
 An `Authorization: Bearer …` header never authenticates (401). The WebSocket
 handshake (`BookingsGateway`) also accepts only the session cookie.
 
-The failed logins of `POST /api/admin/session` are limited to 5 per email
-(trimmed, lowercase) every 15 minutes, counted in the `rate_limits` collection.
-Past the limit it answers 429 with `Retry-After` and
+`POST /api/admin/session` has two limits, counted in the `rate_limits` collection:
+
+- At most 20 attempts per client IP every 15 minutes, successful or not (scope
+  `admin-login-ip`). `ADMIN_LOGIN_IP_LIMIT_MAX` overrides the 20 (tests,
+  staging; the e2e raises it). A successful login does not clear the count. The IP is
+  checked first: a refused IP never counts a failure for the email.
+- At most 5 failed logins per email (trimmed, lowercase) every 15 minutes (scope
+  `admin-login-email`).
+
+Past either limit it answers 429 with `Retry-After` and
 `Demasiados intentos. Probá de nuevo en unos minutos.`, whether the email exists
-or not. When the counter cannot be reached the login answers 503.
+or not. When a counter cannot be reached the login answers 503.
+
+The client IP is `clientIp(request)` (`src/shared/infrastructure/http/client-ip.ts`),
+the key of every per-IP limit. On Vercel, X-Forwarded-For carries only the
+visitor's address, also through the front's `/api` rewrite, and Vercel overwrites
+the value a visitor sends (checked on preview deploys, spec 41).
 
 ## Forgotten password (spec 42)
 

@@ -8,6 +8,8 @@ import { SlidingWindowRateLimiter } from '../shared/infrastructure/rate-limit/sl
 import {
   ADMIN_LOGIN_EMAIL_LIMIT,
   ADMIN_LOGIN_EMAIL_LIMITER,
+  ADMIN_LOGIN_IP_LIMIT,
+  ADMIN_LOGIN_IP_LIMITER,
 } from './application/ports/admin-login-limiter.port';
 import {
   PASSWORD_FORGOT_LIMIT,
@@ -88,6 +90,10 @@ export function inMemoryAuthProviders(
     {
       provide: ADMIN_LOGIN_EMAIL_LIMITER,
       useValue: new SlidingWindowRateLimiter(clock, ADMIN_LOGIN_EMAIL_LIMIT),
+    },
+    {
+      provide: ADMIN_LOGIN_IP_LIMITER,
+      useValue: new SlidingWindowRateLimiter(clock, ADMIN_LOGIN_IP_LIMIT),
     },
     // The links to change a password (spec 42).
     { provide: PASSWORD_RESET_ISSUER, useValue: resets },
