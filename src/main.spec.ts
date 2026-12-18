@@ -1,4 +1,4 @@
-import { Body, Controller, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, Post, Req } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
@@ -23,6 +23,12 @@ class EchoController {
       rawLength: req.rawBody?.length ?? null,
       parsed: body !== undefined,
     };
+  }
+
+  /** The address every per-IP limit keys on (`clientIp`, spec 41). */
+  @Get('ip')
+  ip(@Req() req: { ip?: string }) {
+    return { ip: req.ip ?? null };
   }
 }
 
@@ -57,6 +63,14 @@ describe('configureApp', () => {
     configureApp(app);
     await app.init();
     auth.Cookie = await adminSessionCookie(app);
+  });
+
+  it('trusts one proxy hop: request.ip is the last X-Forwarded-For entry, never a spoofed first one (spec 41)', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/api/echo/ip')
+      .set('X-Forwarded-For', '1.2.3.4, 198.51.100.8')
+      .expect(200);
+    expect(res.body).toEqual({ ip: '198.51.100.8' });
   });
 
   afterAll(async () => {
