@@ -286,5 +286,75 @@ describe('admin login attempts per email', () => {
       expect(res.status).toBe(503);
       expect(res.headers['set-cookie']).toBeUndefined();
     });
+
+    // Probes of the independent verification (spec 41, S2 and S4 per IP).
+    it('lets at most 20 of 30 concurrent logins from one IP reach the password check', async () => {
+      // One listening server, as in the per-email concurrency test.
+      await app.listen(0);
+      const verify = jest.spyOn(LoginAdminUseCase.prototype, 'execute');
+      const answers = await Promise.all(
+        Array.from({ length: 30 }, (_, i) =>
+          loginFrom(IP_A, emailOf(i), 'wrong-password'),
+        ),
+      );
+      expect(verify.mock.calls.length).toBeLessThanOrEqual(20);
+      expect(answers.filter((res) => res.status === 429)).toHaveLength(10);
+      expect(answers.filter((res) => res.status === 401)).toHaveLength(20);
+    });
+
+    it('keys on the last X-Forwarded-For entry: a spoofed first entry does not reset the count', async () => {
+      for (let i = 0; i < 20; i++)
+        await loginFrom(
+          `10.0.0.${i}, ${IP_A}`,
+          emailOf(i),
+          'wrong-password',
+        ).expect(401);
+      expectTooMany(
+        await loginFrom(`9.9.9.9, ${IP_A}`, 'ana@example.com', PASSWORD),
+      );
+    });
+
+    it('answers the same 429 to an existing and an unknown email once the IP is spent', async () => {
+      for (let i = 0; i < 20; i++)
+        await loginFrom(IP_A, emailOf(i), 'wrong-password').expect(401);
+      const known = await loginFrom(IP_A, 'ana@example.com', PASSWORD);
+      const unknown = await loginFrom(IP_A, 'nobody@example.com', 'whatever');
+      expectTooMany(known);
+      expectTooMany(unknown);
+      expect(known.body).toEqual(unknown.body);
+    });
+
+    it('counts malformed bodies against the IP', async () => {
+      for (let i = 0; i < 20; i++) {
+        const res = await server()
+          .post('/api/admin/session')
+          .set('X-Forwarded-For', IP_A)
+          .send({});
+        expect(res.status).not.toBe(429);
+      }
+      expectTooMany(await loginFrom(IP_A, 'ana@example.com', PASSWORD));
+    });
+
+    it('does not count an IP-refused attempt against the email', async () => {
+      for (let i = 0; i < 20; i++)
+        await loginFrom(IP_A, emailOf(i), 'wrong-password').expect(401);
+      for (let i = 0; i < 10; i++)
+        await loginFrom(IP_A, 'ana@example.com', 'wrong-password').expect(429);
+      // 4 wrong passwords from another IP: the email still has room for the right one.
+      for (let i = 0; i < 4; i++)
+        await loginFrom(IP_B, 'ana@example.com', 'wrong-password').expect(401);
+      await loginFrom(IP_B, 'ana@example.com', PASSWORD).expect(200);
+    });
+
+    it('answers 503 when the wait of a refused IP cannot be read', async () => {
+      jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+      ipLimiter = {
+        tryConsume: () => Promise.resolve(false),
+        retryAfter: () => Promise.reject(new Error('mongo is down')),
+      };
+      const res = await loginFrom(IP_A, 'ana@example.com', PASSWORD);
+      expect(res.status).toBe(503);
+      expect(res.headers['set-cookie']).toBeUndefined();
+    });
   });
 });
