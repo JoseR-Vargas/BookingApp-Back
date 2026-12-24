@@ -53,7 +53,7 @@ exactly as before.
 - [x] T6 — Add `.env.example`.
 - [x] T7 — Verify: `npm run build` succeeds, `npm test` still passes, local
       `npm run start:dev` still boots normally (manual smoke by user is fine).
-- [ ] T8 — Commit as one work unit on a feature branch.
+- [x] T8 — Commit as one work unit on a feature branch. (cbee5f1, merged)
 
 ## TDD mode
 No test runner config for deployment/infra changes (not unit-testable business
