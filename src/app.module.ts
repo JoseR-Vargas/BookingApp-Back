@@ -18,6 +18,7 @@ import { PublicRateLimitModule } from './shared/infrastructure/rate-limit/public
 import { RemindersModule } from './reminders/reminders.module';
 import { PlatformModule } from './platform/platform.module';
 import { OwnerModule } from './owner/owner.module';
+import { SeoModule } from './seo/seo.module';
 import { hardenMongoose } from './shared/infrastructure/mongo/mongoose-hardening';
 
 // Before the connection is configured: a filter operator that comes from a request is matched as
@@ -47,6 +48,7 @@ hardenMongoose();
     RemindersModule,
     PlatformModule,
     OwnerModule,
+    SeoModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -13,4 +13,5 @@ export const MIGRATED_MODULES: readonly string[] = [
   'billing',
   'reminders',
   'platform',
+  'seo',
 ];

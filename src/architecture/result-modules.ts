@@ -13,4 +13,5 @@ export const RESULT_MODULES: readonly string[] = [
   'billing',
   'reminders',
   'platform',
+  'seo',
 ];
