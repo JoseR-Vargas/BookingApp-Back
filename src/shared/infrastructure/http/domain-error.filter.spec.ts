@@ -13,6 +13,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
 import { configureApp } from '../../../main';
+import { SiteUrlMissing } from '../../../seo/domain/seo.errors';
 import { DomainError, DomainErrorKind } from '../../domain/domain-error';
 
 /** What the probe route throws next; each test sets it. */
@@ -85,6 +86,19 @@ describe('DomainErrorFilter (registered by configureApp)', () => {
 
     expect((res.body as { message: string }).message).toBe(
       'El nombre debe tener 1 a 80 caracteres ñ.',
+    );
+  });
+
+  it('answers the missing site URL of the sitemap with a 503 (spec 45)', async () => {
+    thrown = new SiteUrlMissing();
+
+    const res = await request(app.getHttpServer()).get('/api/probe/x');
+
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual(
+      new ServiceUnavailableException(
+        'La URL pública del sitio no está configurada.',
+      ).getResponse(),
     );
   });
 

@@ -169,6 +169,9 @@ export class TenancyModule implements NestModule {
         // The plans and their prices, for the public site of the product (spec 29).
         { path: 'api/plans', method: RequestMethod.GET },
         { path: 'plans', method: RequestMethod.GET },
+        // The sitemap of the product: it walks every business itself, each in its scope (spec 45).
+        { path: 'api/seo/sitemap.xml', method: RequestMethod.GET },
+        { path: 'seo/sitemap.xml', method: RequestMethod.GET },
         // The account of the owner of the system (spec 27).
         { path: 'api/owner/(.*)', method: RequestMethod.ALL },
         { path: 'api/owner', method: RequestMethod.ALL },
