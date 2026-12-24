@@ -56,9 +56,9 @@ the booking.
 - [x] T9 — Meta setup guide (`docs/whatsapp-setup.md`) + `.env.example`:
       step-by-step Meta configuration, env var table, webhook URL, exact
       template text/variables to submit, smoke-test commands.
-- [ ] T6 — Frontend: consume `/catalog` and `/availability` instead of
+- [x] T6 — Frontend: consume `/catalog` and `/availability` instead of
       hardcoded config and full bookings download (BookingApp_Front repo).
-- [ ] T7 — Protect `GET /api/bookings` (admin only). Must land after or with T6,
+- [x] T7 — Protect `GET /api/bookings` (admin only). Must land after or with T6,
       otherwise the current frontend breaks.
 
 ## Out of scope / manual steps for the user
@@ -234,3 +234,6 @@ set `BUSINESS_TIMEZONE` and the other env vars in Vercel, then run the smoke
 tests. Remaining engineering work: T6 (frontend consumes `/catalog` and
 `/availability`) and T7 (protect `GET /api/bookings`), both in the frontend
 repo / after T6.
+
+## Status (2026-12-24)
+All tasks done. T6: the front reads `/api/availability` and the catalog endpoints (specs 11-13). T7: `GET /api/bookings` is behind `AdminAuthGuard` (bookings.controller.ts).
