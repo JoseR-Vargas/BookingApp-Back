@@ -38,11 +38,16 @@ checked against the database, which stays the authority.
 ## Rate limit per IP
 
 `GET /api/availability`, `GET /api/public-availability` and `POST /api/bookings`
-share one sliding window per IP (`request.ip`), 120 per minute. Over the limit:
+share one fixed window per IP (`request.ip`), 120 per minute
+(`PUBLIC_RATE_LIMIT_PER_MINUTE` overrides it). Over the limit:
 `429 { "statusCode": 429, "message": "Demasiadas peticiones. Intenta más tarde." }`.
 Admin routes and the rest are not limited (signup has its own
-limit). Old keys are swept, so memory does not grow. It is per process; behind a
-proxy set Express `trust proxy` or everybody shares one IP.
+limit). Since spec 41 the counters live in MongoDB (collection `rate_limits`, one
+document per scope, IP and window), so every instance of the backend shares them;
+a TTL index on `expiresAt` deletes each counter once its window is over. If MongoDB
+cannot be reached the request passes and the failure is logged. `configureApp`
+sets Express `trust proxy` to one hop (Vercel), so `request.ip` is the visitor's
+address, not the proxy's.
 
 ## Storage quota per business
 
