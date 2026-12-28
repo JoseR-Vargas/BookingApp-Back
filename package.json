@@ -38,6 +38,7 @@
     "@nestjs/platform-express": "^10.0.0",
     "@nestjs/platform-socket.io": "^10.4.20",
     "@nestjs/websockets": "^10.4.20",
+    "helmet": "^9.0.0",
     "mongoose": "^7.8.7",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
