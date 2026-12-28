@@ -1,8 +1,9 @@
 # Recordatorios de cita (spec 24)
 
 El cliente recibe un recordatorio antes de su cita, por el canal que el
-negocio elija. El backend lo programa por dentro (sin cron externo) y el
-`owner` lo configura desde el panel.
+negocio elija. En producción (Vercel, serverless) la vuelta la dispara un
+workflow de GitHub Actions cada 15 minutos (spec 46); en local corre un timer
+dentro del backend. El `owner` lo configura desde el panel.
 
 ## Configuración por negocio
 
@@ -134,13 +135,43 @@ Nunca se guarda un secreto en claro.
 
 ## La vuelta programada
 
-Un servicio dentro del backend revisa las reservas cada **5 minutos**
-(`REMINDERS_INTERVAL_MINUTES` lo cambia):
+La vuelta es el caso de uso `RunRemindersRoundUseCase`. Tiene dos disparadores
+(spec 46):
+
+- **Producción (Vercel):** `.github/workflows/reminders.yml` llama cada 15
+  minutos a `GET /api/reminders/run` con `Authorization: Bearer <CRON_SECRET>`.
+  En serverless el proceso no queda vivo, así que el timer no corre
+  (`VERCEL=1` lo apaga). Vercel Hobby solo permite crons diarios.
+- **Local y e2e:** un timer dentro del backend, cada **5 minutos**
+  (`REMINDERS_INTERVAL_MINUTES` lo cambia).
+
+Los dos pasan por el mismo candado: la colección `reminder_rounds` guarda un
+lease de 60 s, así que dos vueltas nunca corren a la vez, ni en dos
+instancias. La que llega mientras otra corre responde `skipped: "busy"` y no
+envía nada. Cada vuelta tiene un presupuesto de **8 s**
+(`REMINDERS_ROUND_BUDGET_MS` lo cambia): pasado ese tiempo no empieza otro
+negocio, lo informa en `pending` y la vuelta siguiente arranca por él.
+
+El endpoint responde el reporte de la vuelta:
+
+```json
+{ "skipped": null, "tenants": 3, "processed": 3, "pending": 0, "sent": 2, "failed": 0 }
+```
+
+Probarlo a mano:
+
+```bash
+curl -fsS -H "Authorization: Bearer $CRON_SECRET" https://www.bookingapp.lat/api/reminders/run
+gh workflow run reminders.yml   # dispara el workflow de GitHub
+```
+
+Cada vuelta:
 
 - recorre los negocios uno por uno y cada uno lee **sus** reservas dentro de
   su propio alcance (`TenantScope.run`): un negocio nunca ve los datos de
   otro;
-- las vueltas no se solapan: si una está corriendo, la siguiente espera;
+- las vueltas no se solapan: el candado de `reminder_rounds` lo garantiza en
+  todas las instancias;
 - si el correo no está configurado, ese canal se salta (se
   avisa por log) y el resto sigue;
 - una reserva que falló se reintenta en la vuelta siguiente, hasta 3 veces.
