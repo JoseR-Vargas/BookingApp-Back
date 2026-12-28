@@ -165,6 +165,80 @@ describe('planRestore', () => {
   });
 });
 
+describe('planRestore from an archive file', () => {
+  const ARCHIVE = 'bookingapp-2026-12-27.archive.gz';
+  const archiveExists = (path: string) => path === ARCHIVE;
+
+  it('builds the mongorestore --archive call, restricted to that database', () => {
+    expect(
+      planRestore({
+        uri: URI,
+        folder: ARCHIVE,
+        yes: true,
+        exists: archiveExists,
+      }),
+    ).toEqual({
+      ok: true,
+      command: 'mongorestore',
+      args: [
+        `--uri=${URI}`,
+        `--archive=${ARCHIVE}`,
+        '--gzip',
+        '--drop',
+        '--nsInclude=booking.*',
+      ],
+      folder: ARCHIVE,
+      database: 'booking',
+      target:
+        'mongodb+srv://***@cluster0.abc.mongodb.net/booking?retryWrites=true',
+    });
+  });
+
+  it('asks for --yes and runs nothing without it', () => {
+    const plan = planRestore({
+      uri: URI,
+      folder: ARCHIVE,
+      yes: false,
+      exists: archiveExists,
+    });
+    expect(plan).toEqual({
+      ok: false,
+      message:
+        'This replaces the collections of the database "booking" at ' +
+        'mongodb+srv://***@cluster0.abc.mongodb.net/booking?retryWrites=true ' +
+        `with the dump in "${ARCHIVE}". Run it again with --yes to continue.`,
+    });
+  });
+
+  it('refuses an archive file that does not exist', () => {
+    expect(
+      planRestore({
+        uri: URI,
+        folder: ARCHIVE,
+        yes: true,
+        exists: () => false,
+      }),
+    ).toEqual({
+      ok: false,
+      message: `The file "${ARCHIVE}" does not exist.`,
+    });
+  });
+
+  it('keeps the same database check: MONGO_URI must name it', () => {
+    expect(
+      planRestore({
+        uri: 'mongodb://localhost:27017',
+        folder: ARCHIVE,
+        yes: true,
+        exists: archiveExists,
+      }),
+    ).toEqual({
+      ok: false,
+      message: 'MONGO_URI must name the database (mongodb://host/<database>).',
+    });
+  });
+});
+
 describe('runPlan', () => {
   const plan = planBackup({ uri: URI, now: NOW, exists: nothingExists });
 

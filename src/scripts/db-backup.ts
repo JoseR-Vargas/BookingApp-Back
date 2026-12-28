@@ -1,6 +1,9 @@
 // ===== BACKUP AND RESTORE OF THE DATABASE =====
 // `npm run db:backup`                         dumps the database to backups/<date>
 // `npm run db:restore -- <folder> --yes`      restores a dump (drops what it replaces)
+// `npm run db:restore -- <file>.archive.gz --yes`
+//                                             restores a gzip archive, e.g. the
+//                                             decrypted daily backup (spec 47)
 //
 // Atlas free has no automatic backups (spec 22). These commands call
 // `mongodump` / `mongorestore` (MongoDB Database Tools must be installed) with
@@ -95,8 +98,12 @@ export function planBackup(input: {
   };
 }
 
+/** A `mongodump --archive --gzip` file (spec 47), not a dump folder. */
+const isArchive = (path: string): boolean => path.endsWith('.archive.gz');
+
 export function planRestore(input: {
   uri: string | undefined;
+  /** A dump folder, or a `.archive.gz` file (the decrypted daily backup). */
   folder: string | undefined;
   yes: boolean;
   exists: (path: string) => boolean;
@@ -106,16 +113,17 @@ export function planRestore(input: {
   if (!input.folder) {
     return {
       ok: false,
-      message: 'Usage: npm run db:restore -- <folder> --yes',
+      message: 'Usage: npm run db:restore -- <folder|file.archive.gz> --yes',
     };
   }
+  const archive = isArchive(input.folder);
   if (!input.exists(input.folder)) {
     return {
       ok: false,
-      message: `The folder "${input.folder}" does not exist.`,
+      message: `The ${archive ? 'file' : 'folder'} "${input.folder}" does not exist.`,
     };
   }
-  if (!input.exists(`${input.folder}/${checked.database}`)) {
+  if (!archive && !input.exists(`${input.folder}/${checked.database}`)) {
     return {
       ok: false,
       message: `The folder "${input.folder}" has no dump of the database "${checked.database}".`,
@@ -133,12 +141,20 @@ export function planRestore(input: {
   return {
     ok: true,
     command: 'mongorestore',
-    args: [
-      `--uri=${checked.uri}`,
-      '--drop',
-      `--nsInclude=${checked.database}.*`,
-      input.folder,
-    ],
+    args: archive
+      ? [
+          `--uri=${checked.uri}`,
+          `--archive=${input.folder}`,
+          '--gzip',
+          '--drop',
+          `--nsInclude=${checked.database}.*`,
+        ]
+      : [
+          `--uri=${checked.uri}`,
+          '--drop',
+          `--nsInclude=${checked.database}.*`,
+          input.folder,
+        ],
     folder: input.folder,
     database: checked.database,
     target,
