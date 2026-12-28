@@ -58,7 +58,15 @@ export class MongoReminderRoundLock implements ReminderRoundLock {
     const token = randomUUID();
     try {
       const document = (await this.collection.findOneAndUpdate(
-        { _id: ROUND_ID, lockedUntil: { $lte: now } },
+        {
+          _id: ROUND_ID,
+          // A document without a valid lease (edited by hand) must not block every round for good.
+          $or: [
+            { lockedUntil: { $lte: now } },
+            { lockedUntil: { $exists: false } },
+            { lockedUntil: null },
+          ],
+        },
         {
           $set: {
             lockedUntil: new Date(now.getTime() + leaseMs),

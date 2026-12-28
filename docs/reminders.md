@@ -149,7 +149,7 @@ Los dos pasan por el mismo candado: la colección `reminder_rounds` guarda un
 lease de 60 s, así que dos vueltas nunca corren a la vez, ni en dos
 instancias. La que llega mientras otra corre responde `skipped: "busy"` y no
 envía nada. Cada vuelta tiene un presupuesto de **8 s**
-(`REMINDERS_ROUND_BUDGET_MS` lo cambia): pasado ese tiempo no empieza otro
+(`REMINDERS_ROUND_BUDGET_MS` lo cambia, hasta 30 s para no alcanzar el lease): pasado ese tiempo no empieza otro
 negocio, lo informa en `pending` y la vuelta siguiente arranca por él.
 
 El endpoint responde el reporte de la vuelta:

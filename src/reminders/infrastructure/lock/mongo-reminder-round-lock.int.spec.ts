@@ -84,4 +84,14 @@ describe('MongoReminderRoundLock (MongoDB)', () => {
     expect(fresh).not.toBeNull();
     expect(await lock.acquire(later(LEASE + 3), LEASE)).toBeNull();
   });
+
+  it('takes the lease when the document has no lockedUntil', async () => {
+    await connection
+      .collection(REMINDER_ROUNDS_COLLECTION)
+      .insertOne({ _id: 'global' as never, cursorTenantId: 't2' });
+
+    const lease = await lock.acquire(NOW, LEASE);
+
+    expect(lease?.cursorTenantId).toBe('t2');
+  });
 });
