@@ -1,91 +1,49 @@
-import { AsyncLocalStorageTenantContext } from '../../../shared/infrastructure/tenancy/async-local-storage-tenant-context';
-import { Tenant } from '../../../tenancy/domain/tenant';
-import { SendDueRemindersUseCase } from '../../application/use-cases/send-due-reminders.use-case';
+import { ok } from '../../../shared/domain/result';
+import { RunRemindersRoundUseCase } from '../../application/use-cases/run-reminders-round.use-case';
 import {
   DEFAULT_REMINDERS_INTERVAL_MINUTES,
   RemindersScheduler,
   remindersIntervalMinutes,
+  runsInProcessTimer,
 } from './reminders-scheduler';
 
-const tenant = (slug: string, over: Partial<Tenant> = {}): Tenant => ({
-  id: `id-${slug}`,
-  slug,
-  name: slug,
-  status: 'active',
-  isDefault: false,
-  createdAt: new Date('2026-03-24T10:00:00Z'),
-  trialEndsAt: null,
-  bookingQuota: null,
-  storageQuotaBytes: null,
-  storageUsedBytes: 0,
-  storageMeasuredAt: null,
-  ...over,
-});
-
 describe('RemindersScheduler', () => {
-  const context = new AsyncLocalStorageTenantContext();
-  let tenants: Tenant[];
-  let seen: string[];
+  let rounds: number;
   let scheduler: RemindersScheduler;
+  let savedVercel: string | undefined;
 
-  const build = (
-    sendDue?: (slug: string) => Promise<void>,
-    directory: Tenant[] = tenants,
-  ) => {
-    const useCase = {
+  const build = (work: () => Promise<void> = () => Promise.resolve()) =>
+    new RemindersScheduler({
       execute: async () => {
-        const slug = context.current().slug;
-        seen.push(slug);
-        if (sendDue) await sendDue(slug);
-        return {
-          ok: true as const,
-          value: { skipped: null, sent: 0, failed: 0 },
-        };
+        rounds += 1;
+        await work();
+        return ok({
+          skipped: null,
+          tenants: 0,
+          processed: 0,
+          pending: 0,
+          sent: 0,
+          failed: 0,
+        });
       },
-    } as unknown as SendDueRemindersUseCase;
-    return new RemindersScheduler(
-      {
-        list: () => Promise.resolve(directory),
-      } as never,
-      context,
-      useCase,
-    );
-  };
+    } as unknown as RunRemindersRoundUseCase);
 
   beforeEach(() => {
-    tenants = [tenant('sur'), tenant('norte')];
-    seen = [];
+    rounds = 0;
     scheduler = build();
+    savedVercel = process.env.VERCEL;
+    delete process.env.VERCEL;
   });
 
-  it('walks every business, one after the other', async () => {
-    await scheduler.round();
-
-    expect(seen).toEqual(['sur', 'norte']);
+  afterEach(() => {
+    if (savedVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = savedVercel;
   });
 
-  it('runs the round of a business inside its own scope', async () => {
-    const inside: string[] = [];
-    scheduler = build((slug) => {
-      inside.push(context.current().slug);
-      void slug;
-      return Promise.resolve();
-    });
-
+  it('runs a round through the use case', async () => {
     await scheduler.round();
 
-    expect(inside).toEqual(['sur', 'norte']);
-  });
-
-  it('leaves a suspended business alone', async () => {
-    scheduler = build(undefined, [
-      tenant('sur'),
-      tenant('norte', { status: 'suspended' }),
-    ]);
-
-    await scheduler.round();
-
-    expect(seen).toEqual(['sur']);
+    expect(rounds).toBe(1);
   });
 
   it('never overlaps two rounds: the next one waits', async () => {
@@ -111,7 +69,20 @@ describe('RemindersScheduler', () => {
     release();
     await Promise.all([first, second]);
     expect(maxRunning).toBe(1);
-    expect(seen).toHaveLength(4);
+    expect(rounds).toBe(2);
+  });
+
+  it('logs a failed round and keeps the next one running', async () => {
+    let fail = true;
+    scheduler = build(() =>
+      fail ? Promise.reject(new Error('db down')) : Promise.resolve(),
+    );
+
+    await expect(scheduler.round()).resolves.toBeUndefined();
+    fail = false;
+    await scheduler.round();
+
+    expect(rounds).toBe(2);
   });
 
   it('reads the minutes between rounds from the environment', () => {
@@ -129,6 +100,12 @@ describe('RemindersScheduler', () => {
     );
   });
 
+  it('runs the timer everywhere except in serverless (spec 46)', () => {
+    expect(runsInProcessTimer({})).toBe(true);
+    expect(runsInProcessTimer({ VERCEL: '0' })).toBe(true);
+    expect(runsInProcessTimer({ VERCEL: '1' })).toBe(false);
+  });
+
   it('starts and stops the timer without leaving it behind', () => {
     const spy = jest.spyOn(global, 'setInterval');
     const clear = jest.spyOn(global, 'clearInterval');
@@ -142,5 +119,16 @@ describe('RemindersScheduler', () => {
 
     spy.mockRestore();
     clear.mockRestore();
+  });
+
+  it('creates no timer in serverless (VERCEL=1)', () => {
+    process.env.VERCEL = '1';
+    const spy = jest.spyOn(global, 'setInterval');
+
+    scheduler.onModuleInit();
+    scheduler.onModuleDestroy();
+
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
   });
 });
