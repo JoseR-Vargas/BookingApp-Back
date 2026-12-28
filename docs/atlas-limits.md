@@ -81,12 +81,74 @@ Needs the MongoDB Database Tools (`mongodump`, `mongorestore`) and `MONGO_URI`
 ```bash
 npm run db:backup                         # dumps to backups/<date>_<time>
 npm run db:restore -- backups/2026-11-26_100509 --yes
+npm run db:restore -- bookingapp-2026-12-27.archive.gz --yes   # a gzip archive
 ```
 
 Both print the database they touch (credentials hidden). The backup refuses a
 destination that exists; the restore needs `--yes`, replaces (`--drop`) only that
-database's collections and refuses a folder without a dump of it. Try the restore
-on a test database first. `backups/` holds customer data: do not commit it.
+database's collections and refuses a folder without a dump of it (or an archive
+file that does not exist). Try the restore on a test database first. `backups/`
+holds customer data: do not commit it.
+
+### Daily encrypted backup (spec 47)
+
+`.github/workflows/db-backup.yml` runs every day at 07:00 UTC (04:00 in
+Montevideo) and on demand (`gh workflow run db-backup.yml`). It pipes
+`mongodump --archive --gzip` into `age -r <public key>`, so the plain dump never
+touches the runner's disk, and uploads `bookingapp-<YYYY-MM-DD>.archive.gz.age`
+as an artifact kept 30 days. The job fails if the encrypted file is under 1 KB
+(empty dump) or if `MONGO_URI` / `BACKUP_AGE_RECIPIENT` are missing. Setup of the
+secret and the variable: `docs/deployment.md`.
+
+The repository is **public**: anyone signed in to GitHub can download its
+artifacts. That is why the backup is always encrypted; never upload a plain dump.
+
+**The key pair (once).** Generate it with [age](https://age-encryption.org):
+
+```bash
+age-keygen -o key.txt     # prints "Public key: age1..."
+```
+
+- The public key (`age1...`) goes into the GitHub variable `BACKUP_AGE_RECIPIENT`.
+  It can only encrypt; it is safe to have it in GitHub.
+- The private key (`key.txt`, the `AGE-SECRET-KEY-...` line) is the only way to
+  read the backups. Keep it in a password manager, **outside the repository and
+  outside the development machine**, and delete the local `key.txt`. If it is
+  lost, every backup becomes unreadable.
+
+**Restore a daily backup.**
+
+```bash
+gh run list --workflow db-backup.yml --limit 5         # pick a green run
+gh run download <run-id> --name bookingapp-2026-12-27.archive.gz.age --dir restore/
+age -d -i key.txt -o bookingapp-2026-12-27.archive.gz \
+  restore/bookingapp-2026-12-27.archive.gz.age
+npm run db:restore -- bookingapp-2026-12-27.archive.gz --yes
+```
+
+The archive keeps the namespaces of the production database and the restore
+selects them with `--nsInclude=<database>.*`, where `<database>` is the one named
+in `MONGO_URI`. So `db:restore` only restores an archive into a database with the
+**same name** (on another cluster, or production itself). To restore it into a
+database with another name (`booking_restore_test`), call `mongorestore` directly:
+
+```bash
+mongorestore --uri="mongodb+srv://.../booking_restore_test" \
+  --archive=bookingapp-2026-12-27.archive.gz --gzip --drop \
+  --nsFrom='<prod-database>.*' --nsTo='booking_restore_test.*'
+```
+
+**Restore drill.** Before trusting the backups (and after changing the key), run
+the whole chain on `booking_restore_test` first, never on production: trigger the
+workflow, download, decrypt, restore, check that it has the same collections as
+production (`db.getCollectionNames()` in `mongosh`), then drop that database and
+delete the local files (`key.txt`, the `.archive.gz`, `restore/`). The decrypted
+archive holds customer data: never commit it.
+
+**Scheduled runs stop after 60 days without activity.** GitHub disables scheduled
+workflows in a public repository after 60 days without commits, and emails a
+warning before. Re-enable it in Actions > DB backup > Enable workflow, or with
+`gh workflow enable db-backup.yml`.
 
 ## Measure the real usage
 

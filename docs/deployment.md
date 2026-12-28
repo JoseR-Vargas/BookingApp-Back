@@ -96,6 +96,39 @@ las reservas nuevas **sondeando** cada 5 segundos (`GET /api/bookings/ids`). Con
 no cambia: es una limitación del hosting, no del dominio. Si querés avisos instantáneos, el backend
 tiene que mudarse a un host con proceso vivo (Render, Fly, Railway).
 
+## Backup diario cifrado (GitHub Actions)
+
+El workflow `.github/workflows/db-backup.yml` hace todos los días a las 04:00 de Montevideo un dump
+de la base de producción, lo cifra con `age` y lo guarda 30 días como artifact. El repo es
+**público**: cualquiera logueado en GitHub puede bajar los artifacts, por eso el backup va siempre
+cifrado. Cómo generar la clave, descifrar y restaurar: `docs/atlas-limits.md`, sección
+"Backup and restore".
+
+Necesita dos cosas en el repo del back (**Settings → Secrets and variables → Actions**):
+
+| Nombre | Tipo | Valor |
+| --- | --- | --- |
+| `MONGO_URI` | secret | la URI de la base de producción, con el nombre de la base en la ruta |
+| `BACKUP_AGE_RECIPIENT` | variable | la clave pública de `age-keygen` (`age1...`) |
+
+```bash
+cd BookingApp_Back
+gh secret set MONGO_URI                                   # te pide el valor sin mostrarlo
+gh variable set BACKUP_AGE_RECIPIENT --body "age1..."     # solo la clave pública
+gh workflow run db-backup.yml                             # prueba manual
+gh run list --workflow db-backup.yml --limit 1            # tiene que terminar en verde
+```
+
+- La clave **privada** nunca va a GitHub: guardala en un gestor de contraseñas, fuera del repo y de
+  la máquina de desarrollo. Sin ella, los backups no se pueden leer.
+- Si Atlas no deja entrar a los runners de GitHub (access list sin `0.0.0.0/0`), el paso del dump
+  falla: hay que ajustar el access list.
+- Si falta el secret o la variable, el job falla con un mensaje que dice cuál falta. Si el dump sale
+  vacío (menos de 1 KB cifrado), también falla.
+- GitHub desactiva los workflows programados después de **60 días sin actividad** en el repo (avisa
+  por email antes). Para reactivarlo: Actions → DB backup → **Enable workflow**, o
+  `gh workflow enable db-backup.yml`.
+
 ## El dueño de la plataforma (`/owner`)
 
 El panel de todos los negocios vive aparte, en `https://www.bookingapp.lat/owner`. No hay ningún
