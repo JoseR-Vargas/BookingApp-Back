@@ -35,7 +35,7 @@ import { ResumeSubscriptionUseCase } from './application/use-cases/resume-subscr
 import { StartCheckoutUseCase } from './application/use-cases/start-checkout.use-case';
 import { fakeCheckoutControllers } from './infrastructure/http/fake-checkout.registration';
 import { ReconcileController } from './infrastructure/http/reconcile.controller';
-import { CronSecretGuard } from './infrastructure/http/cron-secret.guard';
+import { CronSecretGuard } from '../shared/infrastructure/http/cron-secret.guard';
 import { ReconcileSubscriptionsUseCase } from './application/use-cases/reconcile-subscriptions.use-case';
 import { ConfirmCheckoutUseCase } from './application/use-cases/confirm-checkout.use-case';
 import { RestartTrialPlanUseCase } from './application/use-cases/restart-trial-plan.use-case';

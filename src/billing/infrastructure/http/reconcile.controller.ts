@@ -3,7 +3,7 @@ import {
   ReconcileReport,
   ReconcileSubscriptionsUseCase,
 } from '../../application/use-cases/reconcile-subscriptions.use-case';
-import { CronSecretGuard } from './cron-secret.guard';
+import { CronSecretGuard } from '../../../shared/infrastructure/http/cron-secret.guard';
 
 /**
  * The daily check of the subscriptions (spec 31), called by the scheduled job of the host. It
