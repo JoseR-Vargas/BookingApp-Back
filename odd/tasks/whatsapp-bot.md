@@ -1,5 +1,9 @@
 # WhatsApp booking bot
 
+> **Status:** Obsolete (since 2026-12-27). The WhatsApp module was removed and
+> `src/architecture.spec.ts` asserts that `src/whatsapp` does not exist. Kept only
+> as history; nothing below describes the current code.
+
 ## Objective
 Let clients book appointments through WhatsApp: the bot asks for service and
 day, shows real availability per professional from the database, and creates

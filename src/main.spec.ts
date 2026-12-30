@@ -13,6 +13,11 @@ import {
   adminAuthTestProviders,
   adminSessionCookie,
 } from './auth/admin-session.testing';
+import { AppController } from './app.controller';
+import { AppService } from './app.service';
+import { SitemapController } from './seo/infrastructure/http/sitemap.controller';
+import { BuildSitemapUseCase } from './seo/application/use-cases/build-sitemap.use-case';
+import { ok } from './shared/domain/result';
 
 /** Reports what the body parser left on the request. */
 @Controller('echo')
@@ -51,10 +56,20 @@ describe('configureApp', () => {
   beforeAll(async () => {
     model = new InMemoryBrandingRepository();
     const moduleRef = await Test.createTestingModule({
-      controllers: [...BRANDING_CONTROLLERS, EchoController],
+      controllers: [
+        ...BRANDING_CONTROLLERS,
+        EchoController,
+        AppController,
+        SitemapController,
+      ],
       providers: [
         ...adminAuthTestProviders(),
         ...inMemoryBrandingProviders(model),
+        AppService,
+        {
+          provide: BuildSitemapUseCase,
+          useValue: { execute: () => Promise.resolve(ok('<urlset/>')) },
+        },
       ],
     }).compile();
     app = moduleRef.createNestApplication<NestExpressApplication>({
@@ -152,5 +167,79 @@ describe('configureApp', () => {
   it('keeps the /api prefix', async () => {
     await request(app.getHttpServer()).get('/api/branding').expect(200);
     await request(app.getHttpServer()).get('/branding').expect(404);
+  });
+
+  it('answers with the helmet security headers and without x-powered-by (spec 48)', async () => {
+    const res = await request(app.getHttpServer()).get('/health').expect(200);
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['x-frame-options']).toBe('SAMEORIGIN');
+    // The front shows images of the backend from another origin.
+    expect(res.headers['cross-origin-resource-policy']).toBe('cross-origin');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+  });
+
+  it('keeps the XML content type of the sitemap under helmet (spec 48)', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/api/seo/sitemap.xml')
+      .expect(200);
+    expect(res.headers['content-type']).toBe('application/xml; charset=utf-8');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.text).toBe('<urlset/>');
+  });
+});
+
+/** The CORS of production: only the origins of the environment (spec 48 keeps it). */
+describe('configureApp in production', () => {
+  const saved = {
+    NODE_ENV: process.env.NODE_ENV,
+    ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS,
+  };
+  let app: NestExpressApplication;
+
+  beforeAll(async () => {
+    process.env.NODE_ENV = 'production';
+    process.env.ALLOWED_ORIGINS = 'https://custom.example.com';
+    const moduleRef = await Test.createTestingModule({
+      controllers: [AppController],
+      providers: [AppService],
+    }).compile();
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    configureApp(app);
+    await app.init();
+  });
+
+  afterAll(async () => {
+    await app.close();
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  it.each(['https://bookingapp.lat', 'https://custom.example.com'])(
+    'lets the allowed origin %s through',
+    async (origin) => {
+      const res = await request(app.getHttpServer())
+        .get('/health')
+        .set('Origin', origin)
+        .expect(200);
+      expect(res.headers['access-control-allow-origin']).toBe(origin);
+      expect(res.headers['access-control-allow-credentials']).toBe('true');
+    },
+  );
+
+  it('gives a foreign origin no CORS headers', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/health')
+      .set('Origin', 'https://evil.example.com')
+      .expect(200);
+    expect(res.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('answers with the helmet headers in production too', async () => {
+    const res = await request(app.getHttpServer()).get('/health').expect(200);
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['cross-origin-resource-policy']).toBe('cross-origin');
+    expect(res.headers['x-powered-by']).toBeUndefined();
   });
 });

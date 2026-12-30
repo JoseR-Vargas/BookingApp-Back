@@ -1,5 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
+import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { DomainErrorFilter } from './shared/infrastructure/http/domain-error.filter';
 import { remoteDatabaseWarning } from './shared/infrastructure/database-target';
@@ -14,12 +15,16 @@ export async function createApp(): Promise<NestExpressApplication> {
   return app;
 }
 
-/** HTTP setup shared by the server and its tests: body parsing, prefix, CORS, domain errors. */
+/** HTTP setup shared by the server and its tests: security headers, body parsing, prefix, CORS, domain errors. */
 export function configureApp(app: NestExpressApplication): void {
   // Behind a proxy (Vercel) the application sees HTTP: without this, `request.secure` is false
   // (the session cookie would travel without `Secure`) and `request.ip` is the proxy's address
   // (the limits per IP would count every visitor as one).
   app.set('trust proxy', 1);
+
+  // Security headers (spec 48): helmet's defaults, which also drop `x-powered-by`. The resource
+  // policy is `cross-origin` because the front, on another origin, shows images served here.
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
   // A 200 KB logo is ~270 KB in base64, above the 100kb default. Nest passes
   // the app's `rawBody` option to this parser, so the webhook keeps req.rawBody.

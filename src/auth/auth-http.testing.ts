@@ -30,7 +30,10 @@ import { ADMIN_SESSION_READER } from './application/ports/admin-session.reader';
 import { ADMIN_SESSION_WRITER } from './application/ports/admin-session.writer';
 import { ADMIN_USER_READER } from './application/ports/admin-user.reader';
 import { ADMIN_USER_WRITER } from './application/ports/admin-user.writer';
-import { PASSWORD_HASHER } from './application/ports/password-hasher.port';
+import {
+  PASSWORD_HASHER,
+  PasswordHasher,
+} from './application/ports/password-hasher.port';
 import { SESSION_TOKENS } from './application/ports/session-tokens.port';
 import { AuthenticateAdminSessionUseCase } from './application/use-cases/authenticate-admin-session.use-case';
 import { ChangeAdminUserRoleUseCase } from './application/use-cases/change-admin-user-role.use-case';
@@ -43,7 +46,6 @@ import { RotateAdminPasswordUseCase } from './application/use-cases/rotate-admin
 import { AdminLoginController } from './infrastructure/http/admin-login.controller';
 import { AdminUsersController } from './infrastructure/http/admin-users.controller';
 import { NodeSessionTokens } from './infrastructure/crypto/node-session-tokens';
-import { ScryptPasswordHasher } from './infrastructure/crypto/scrypt-password-hasher';
 import { InMemoryAdminSessionRepository } from './infrastructure/persistence/in-memory/in-memory-admin-session.repository';
 import { InMemoryAdminUserRepository } from './infrastructure/persistence/in-memory/in-memory-admin-user.repository';
 import { AdminSessionController } from './admin-session.controller';
@@ -68,6 +70,17 @@ export const AUTH_USE_CASES = [
   ResetAdminPasswordUseCase,
 ];
 
+/**
+ * A cheap stand-in for scrypt (spec 48). The production hasher spends 16 MB and
+ * tens of milliseconds per hash; the HTTP suites log in many times per test, and
+ * under the load of the whole run a test or a hook passed the 5 s jest timeout
+ * now and then. The real scrypt is tested in `scrypt-password-hasher.spec.ts`.
+ */
+export const testPasswordHasher: PasswordHasher = {
+  hash: (plain) => Promise.resolve(`test-hash:${plain}`),
+  verify: (plain, hash) => Promise.resolve(hash === `test-hash:${plain}`),
+};
+
 /** Binds every auth port to the in-memory adapters (the swap proof). */
 export function inMemoryAuthProviders(
   users: InMemoryAdminUserRepository,
@@ -84,7 +97,7 @@ export function inMemoryAuthProviders(
     { provide: ADMIN_USER_WRITER, useValue: users },
     { provide: ADMIN_SESSION_READER, useValue: sessions },
     { provide: ADMIN_SESSION_WRITER, useValue: sessions },
-    { provide: PASSWORD_HASHER, useClass: ScryptPasswordHasher },
+    { provide: PASSWORD_HASHER, useValue: testPasswordHasher },
     { provide: SESSION_TOKENS, useClass: NodeSessionTokens },
     { provide: CLOCK, useValue: clock },
     {
