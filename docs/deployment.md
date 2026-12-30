@@ -58,6 +58,28 @@ En Vercel, proyecto del back → **Settings → Environment Variables**:
 - `PUBLIC_APP_URL`: la dirección pública del front. Es la que va en el enlace de cancelar de los
   correos. **Si queda la de Vercel, los correos mandan a los clientes a la URL vieja.**
 
+## 4b. El disparo de los recordatorios (GitHub Actions)
+
+Vercel Hobby solo permite crons diarios, así que los recordatorios los dispara el workflow
+`.github/workflows/reminders.yml` del repo del back, cada 15 minutos (spec 46). En el repo
+`BookingApp-Back` → **Settings → Secrets and variables → Actions**:
+
+| Tipo | Nombre | Valor |
+| --- | --- | --- |
+| Secret | `CRON_SECRET` | El mismo valor que `CRON_SECRET` en Vercel |
+| Variable | `API_BASE_URL` | `https://www.bookingapp.lat` |
+
+```bash
+gh secret set CRON_SECRET            # lo pide por stdin, no queda en el historial
+gh variable set API_BASE_URL --body https://www.bookingapp.lat
+gh workflow run reminders.yml        # prueba: tiene que terminar en verde
+```
+
+- Un 401 o un 5xx hace fallar el job y GitHub avisa por email.
+- GitHub **desactiva los workflows programados** de un repo público tras 60 días sin actividad.
+  Avisa por email antes; se reactiva desde la pestaña **Actions**.
+- Si se rota `CRON_SECRET`, hay que cambiarlo en Vercel y en GitHub a la vez.
+
 ## 5. Redesplegar
 
 1. Redesplegá el **back** (Deployments → el último → Redeploy) para que tome las variables nuevas.

@@ -1,24 +1,16 @@
 // ===== PROGRAMADOR DE RECORDATORIOS =====
 // The round that sends the reminders runs inside the backend, every X minutes
-// (spec 24). It walks the businesses one by one and each one reads its own
-// data inside its own scope, so a business never sees the data of another.
+// (spec 24). Since spec 46 the round itself lives in `RunRemindersRoundUseCase`
+// and in serverless (Vercel) it is triggered over HTTP by a scheduled job: the
+// timer only runs where the process stays alive (local development, e2e).
 
 import {
-  Inject,
   Injectable,
   Logger,
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
-import {
-  TENANT_SCOPE,
-  TenantScope,
-} from '../../../shared/application/tenant-context.port';
-import {
-  TENANT_DIRECTORY,
-  TenantDirectory,
-} from '../../../tenancy/application/ports/tenant-directory.port';
-import { SendDueRemindersUseCase } from '../../application/use-cases/send-due-reminders.use-case';
+import { RunRemindersRoundUseCase } from '../../application/use-cases/run-reminders-round.use-case';
 
 /** How many minutes between rounds when the environment does not say. */
 export const DEFAULT_REMINDERS_INTERVAL_MINUTES = 5;
@@ -34,6 +26,11 @@ export const remindersIntervalMinutes = (
     : DEFAULT_REMINDERS_INTERVAL_MINUTES;
 };
 
+/** Whether the timer runs here: never in serverless, where the process does not stay alive. */
+export const runsInProcessTimer = (
+  env: NodeJS.ProcessEnv = process.env,
+): boolean => env.VERCEL !== '1';
+
 @Injectable()
 export class RemindersScheduler implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RemindersScheduler.name);
@@ -42,13 +39,15 @@ export class RemindersScheduler implements OnModuleInit, OnModuleDestroy {
   /** The rounds run one after the other: the next waits for the one in progress. */
   private chain: Promise<void> = Promise.resolve();
 
-  constructor(
-    @Inject(TENANT_DIRECTORY) private readonly directory: TenantDirectory,
-    @Inject(TENANT_SCOPE) private readonly scope: TenantScope,
-    private readonly sendDue: SendDueRemindersUseCase,
-  ) {}
+  constructor(private readonly runRound: RunRemindersRoundUseCase) {}
 
   onModuleInit(): void {
+    if (!runsInProcessTimer()) {
+      this.logger.log(
+        'The reminders are triggered over HTTP (GET /api/reminders/run)',
+      );
+      return;
+    }
     const minutes = remindersIntervalMinutes();
     this.timer = setInterval(() => this.enqueue(), minutes * 60_000);
     // The timer must not keep the process alive.
@@ -70,11 +69,14 @@ export class RemindersScheduler implements OnModuleInit, OnModuleDestroy {
 
   /**
    * A round, queued: the next one waits for this one to finish, so two
-   * rounds never run at the same time.
+   * rounds of this process never run at the same time (the lock of the use
+   * case covers the other instances).
    */
   round(): Promise<void> {
     const next = this.chain
-      .then(() => this.runRound())
+      .then(async () => {
+        await this.runRound.execute();
+      })
       .catch((error) => {
         this.logger.error(
           `The round of the reminders failed: ${
@@ -84,45 +86,5 @@ export class RemindersScheduler implements OnModuleInit, OnModuleDestroy {
       });
     this.chain = next;
     return next;
-  }
-
-  /**
-   * The work of a round: every active business, one after the other, each one
-   * inside its own scope. The bookings of a business are read inside that
-   * scope, never outside it.
-   */
-  private async runRound(): Promise<void> {
-    const tenants = await this.directory.list();
-    for (const tenant of tenants) {
-      if (tenant.status !== 'active') {
-        continue;
-      }
-      await this.scope.run(
-        {
-          id: tenant.id,
-          slug: tenant.slug,
-          isDefault: tenant.isDefault,
-        },
-        async () => {
-          const result = await this.sendDue.execute();
-          if (!result.ok) {
-            this.logger.error(
-              `The reminders of ${tenant.slug} failed: ${result.error.message}`,
-            );
-            return;
-          }
-          const { sent, failed, skipped } = result.value;
-          if (skipped) {
-            this.logger.log(
-              `The reminders of ${tenant.slug} were not sent (${skipped})`,
-            );
-            return;
-          }
-          this.logger.log(
-            `The reminders of ${tenant.slug}: ${sent} sent, ${failed} failed`,
-          );
-        },
-      );
-    }
   }
 }

@@ -1,0 +1,38 @@
+# Triggers one round of reminders every 15 minutes (spec 46).
+# Vercel Hobby only allows daily cron jobs, and the backend is serverless, so the
+# in-process timer never runs in production. Each reminder window stays open until
+# the appointment starts, so a run that GitHub delays a few minutes still sends it.
+name: Reminders round
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reminders-round
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Trigger the round
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CRON_SECRET}" ] || [ -z "${API_BASE_URL}" ]; then
+            echo "::error::Set the secret CRON_SECRET and the variable API_BASE_URL in the repository settings."
+            exit 1
+          fi
+          # -f fails the job on a 401 or a 5xx, so GitHub emails the failure.
+          curl -fsS --max-time 30 \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${API_BASE_URL%/}/api/reminders/run"
+          echo
