@@ -1,0 +1,88 @@
+# Daily encrypted backup of the production database (spec 47).
+#
+# mongodump writes a gzip archive to stdout and age encrypts it on the fly for
+# the owner's public key: the plain dump never touches the runner's disk. The
+# repository is public and anyone signed in to GitHub can download artifacts,
+# so the artifact MUST stay encrypted. The private key never enters GitHub.
+#
+# Restore: docs/atlas-limits.md, section "Backup and restore".
+
+name: DB backup
+
+on:
+  schedule:
+    - cron: '0 7 * * *' # 04:00 in Montevideo (UTC-3)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MONGO_URI: ${{ secrets.MONGO_URI }}
+      BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+      MONGODB_TOOLS_VERSION: '100.13.0'
+    steps:
+      - name: Check the configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${MONGO_URI:-}" ]; then
+            echo "::error::The secret MONGO_URI is missing (gh secret set MONGO_URI)."
+            exit 1
+          fi
+          echo "::add-mask::${MONGO_URI}"
+          if [ -z "${BACKUP_AGE_RECIPIENT:-}" ]; then
+            echo "::error::The variable BACKUP_AGE_RECIPIENT is missing (gh variable set BACKUP_AGE_RECIPIENT)."
+            exit 1
+          fi
+          case "${BACKUP_AGE_RECIPIENT}" in
+            age1*) ;;
+            *)
+              echo "::error::BACKUP_AGE_RECIPIENT must be an age public key (age1...)."
+              exit 1
+              ;;
+          esac
+
+      - name: Install MongoDB Database Tools and age
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb="mongodb-database-tools-ubuntu2404-x86_64-${MONGODB_TOOLS_VERSION}.deb"
+          curl -fsSL -o "${RUNNER_TEMP}/${deb}" "https://fastdl.mongodb.org/tools/db/${deb}"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq "${RUNNER_TEMP}/${deb}" age
+          mongodump --version
+          age --version
+
+      - name: Dump and encrypt
+        id: dump
+        shell: bash
+        run: |
+          set -euo pipefail
+          file="bookingapp-$(date -u +%F).archive.gz.age"
+          mongodump --uri "$MONGO_URI" --archive --gzip --quiet \
+            | age -r "$BACKUP_AGE_RECIPIENT" > "$file"
+          size=$(stat -c %s "$file")
+          if [ "$size" -lt 1024 ]; then
+            echo "::error::The encrypted backup has ${size} bytes (< 1 KB): the dump is empty."
+            exit 1
+          fi
+          echo "Encrypted backup: ${file} (${size} bytes)"
+          echo "file=${file}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the encrypted backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.dump.outputs.file }}
+          path: ${{ steps.dump.outputs.file }}
+          retention-days: 30
+          if-no-files-found: error
+          compression-level: 0 # encrypted data does not compress
