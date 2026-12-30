@@ -78,7 +78,8 @@ describe('The manifest of the app of a business (integration)', () => {
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('application/manifest+json');
     expect(res.body).toMatchObject({
-      name: 'Barbería Sur',
+      id: '/n/sur/admin',
+      name: 'Barbería Sur Panel',
       start_url: '/n/sur/admin',
       scope: '/n/sur/admin',
       display: 'standalone',
@@ -104,7 +105,7 @@ describe('The manifest of the app of a business (integration)', () => {
       start_url: string;
       icons: { src: string }[];
     };
-    expect(body.name).toBe('Norte');
+    expect(body.name).toBe('Norte Panel');
     expect(body.start_url).toBe('/n/norte/admin');
     expect(body.icons.map((icon) => icon.src)).toEqual([
       '/icon-192.png',
@@ -117,5 +118,34 @@ describe('The manifest of the app of a business (integration)', () => {
   it('answers 404 for a business that does not exist and for one that does not answer', async () => {
     await http().get('/api/manifest?tenant=no-existe').expect(404);
     await http().get('/api/manifest?tenant=vencido').expect(404);
+  });
+
+  it('answers the client app of the business with app=client, starting at its public page (spec 50)', async () => {
+    const res = await http().get('/api/manifest?tenant=sur&app=client');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('application/manifest+json');
+    expect(res.body).toMatchObject({
+      id: '/n/sur',
+      name: 'Barbería Sur',
+      start_url: '/n/sur',
+      scope: '/n/sur',
+      display: 'standalone',
+    });
+  });
+
+  it('answers the panel app with app=panel, the same as with no app (spec 50)', async () => {
+    const named = await http().get('/api/manifest?tenant=sur&app=panel');
+    const plain = await http().get('/api/manifest?tenant=sur');
+    expect(named.status).toBe(200);
+    expect(named.body).toEqual(plain.body);
+  });
+
+  it('answers 400 for an unknown app (spec 50)', async () => {
+    await http().get('/api/manifest?tenant=sur&app=otra').expect(400);
+  });
+
+  it('answers 404 for the client app of a business that does not exist or does not answer (spec 50)', async () => {
+    await http().get('/api/manifest?tenant=no-existe&app=client').expect(404);
+    await http().get('/api/manifest?tenant=vencido&app=client').expect(404);
   });
 });
