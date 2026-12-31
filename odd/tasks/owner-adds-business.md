@@ -14,10 +14,10 @@ Branch: `spec-51-owner-adds-business-and-trial-without-card` (both repos). Deliv
 
 ## Tasks
 
-- T1 [S2, S3, S4, S6] Back steps 1-4 + `.env.example` + docs — delegated (writer reason: parallel unit, disjoint repo from T2) — pending
-- T2 [S5] Front step 5 + e2e — delegated (writer reason: parallel unit, disjoint repo from T1) — pending
-- T3 [S1-S6] Independent verification (Risk items 2 auth/tokens, 3 default contract change) — delegated verifier — pending
-- T4 Commit, push, PRs — inline — pending
+- T1 [S2, S3, S4, S6] Back steps 1-4 + `.env.example` + docs — delegated (writer reason: parallel unit, disjoint repo from T2) — done (Back 561ad1d, bb91a5b)
+- T2 [S5] Front step 5 + e2e — delegated (writer reason: parallel unit, disjoint repo from T1) — done (Front 8fea7ab, b999878, e98fb22)
+- T3 [S1-S6] Independent verification (Risk items 2 auth/tokens, 3 default contract change) — delegated verifier — done (1 blocker fixed)
+- T4 Commit, push, PRs — inline — done (Back PR #44, Front PR #68)
 
 ## Log
 
@@ -26,3 +26,5 @@ Branch: `spec-51-owner-adds-business-and-trial-without-card` (both repos). Deliv
 - L3: T1 done (partial only for missing helmet in node_modules); parent ran `npm ci`. tsc OK; jest 2825/2826 (bookings.validation.http.spec flaky, 30/30 isolated); test:int 355/355.
 - L4: T2 done; vitest 1727 passed; build OK. e2e owner-adds-business + business-signup 11/11 after backend compiled. Contract cross-checked: create body {businessName, slug, adminName, email}, 201 {business, invitation, invitationSent}.
 - L5: T3 verifier launched; full e2e running in background.
+- L6: Verifier: S1-S6 pass except blocker (invited admin could log in via forgot/reset). One correction: invited admin created inactive, activated on accept; admin_invitations in SCOPED_COLLECTIONS. Recheck: owner-invitation int 22/22; jest 2831/2831; test:int 362/362; tsc OK. Full Front e2e 104/104.
+- L7: RDD assess high (review_due). Consent granted; START refused `lens_context_budget_exceeded` (4011 lines). No review authority created. Delivery under ordinary policy: Back PR #44, Front PR #68.
