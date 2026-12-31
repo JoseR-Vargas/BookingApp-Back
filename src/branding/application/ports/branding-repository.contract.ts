@@ -75,8 +75,34 @@ export function describeBrandingRepositoryContract(
         businessName: 'Don Pepe',
         colors: COLORS,
         logo: null,
+        homeTexts: {},
       });
       await expect(repo.reader.find()).resolves.toEqual(saved);
+    });
+
+    it('saves the home texts apart from name, colors and logo', async () => {
+      const homeTexts = {
+        heroTitle: 'Canchas Norte',
+        cards: [{}, { title: 'Pádel' }, {}],
+      };
+      const first = await repo.writer.saveHomeTexts(homeTexts);
+      expect(first).toEqual({
+        businessName: null,
+        colors: DEFAULT_COLORS,
+        logo: null,
+        homeTexts,
+      });
+
+      await repo.writer.saveBranding({ businessName: 'Norte', colors: COLORS });
+      await repo.writer.saveLogo(logo());
+      const read = await repo.reader.find();
+      expect(read).toMatchObject({ businessName: 'Norte', homeTexts });
+      await expect(repo.countDocuments()).resolves.toBe(1);
+
+      const cleared = await repo.writer.saveHomeTexts({});
+      expect(cleared.homeTexts).toEqual({});
+      expect(cleared.businessName).toBe('Norte');
+      expectLogo(cleared.logo, logo());
     });
 
     it('keeps a null business name and a null button color', async () => {
@@ -88,6 +114,7 @@ export function describeBrandingRepositoryContract(
         businessName: null,
         colors: { ...COLORS, button: null },
         logo: null,
+        homeTexts: {},
       });
     });
 
@@ -104,6 +131,7 @@ export function describeBrandingRepositoryContract(
         businessName: 'B',
         colors: DEFAULT_COLORS,
         logo: null,
+        homeTexts: {},
       });
     });
 
@@ -155,6 +183,7 @@ export function describeBrandingRepositoryContract(
         businessName: 'Don Pepe',
         colors: COLORS,
         logo: null,
+        homeTexts: {},
       });
       await expect(repo.reader.find()).resolves.toMatchObject({ logo: null });
     });
@@ -164,6 +193,7 @@ export function describeBrandingRepositoryContract(
         businessName: null,
         colors: DEFAULT_COLORS,
         logo: null,
+        homeTexts: {},
       });
       await expect(repo.countDocuments()).resolves.toBe(1);
     });
@@ -187,6 +217,7 @@ export function describeBrandingRepositoryContract(
         button: null,
       });
       expect(found?.colors).not.toHaveProperty('accentSecondary');
+      expect(found?.homeTexts).toEqual({});
     });
   });
 }

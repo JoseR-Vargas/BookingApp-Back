@@ -106,6 +106,9 @@ Migrated modules are listed in `src/architecture/migrated-modules.ts` (`MIGRATED
   without touching the domain or the use cases. Spec 10 made its rules and use cases return
   `Result` (listed in `RESULT_MODULES`); the HTTP answers did not change.
 
+  `homeTexts` (spec 53) holds only the texts of the public home the admin wrote
+  (`PUT /api/admin/branding/home-texts` replaces them all); the default texts live in the front.
+
 - `catalog` (spec 11: professionals, services, service selection and photos; spec 12: locations,
   schedules, public-availability settings and the migration to "Principal"): same layout and
   `Result` rules. The schedule model and its pure rules live in `src/shared/domain/schedule/`, the

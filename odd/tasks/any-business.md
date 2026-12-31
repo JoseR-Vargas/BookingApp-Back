@@ -16,9 +16,9 @@ The spec files are the source of truth; read each one whole (Scope, Data model, 
 
 - T1 [S1] Back: catalog, availability, bookings, messages — inline — done
 - T2 [S1] Front: services tab, selection, booking modal, panel, cards, e2e — inline — done
-- T3 [S2] Back: branding `homeTexts` — inline — in progress
-- T4 [S2] Front: home texts, "Portada" tab, e2e — inline — pending
-- T5 [S3] Back: `blocks` schedule variant — inline — pending
+- T3 [S2] Back: branding `homeTexts` — inline — done
+- T4 [S2] Front: home texts, "Portada" tab, e2e — inline — done
+- T5 [S3] Back: `blocks` schedule variant — inline — in progress
 - T6 [S3] Front: hour grid, public intervals, e2e — inline — pending
 - T7 [S1-S3] Independent verification (Risk item 1: persisted format; item 4: booking uniqueness) — delegated verifier — pending
 
@@ -30,3 +30,5 @@ The spec files are the source of truth; read each one whole (Scope, Data model, 
 - L4: Baseline: jest 2830/2831 (`catalog.http.spec` "suffixes -2, -3" fails with ECONNRESET under load), test:int 359/362 (billing monthly limit, signup trial limit, seo without PUBLIC_APP_URL fail on the base), vitest 1727/1727. No Docker on this machine: throwaway mongod/mongosh/Chromium live in the opencode temp dir.
 - L5: T1/T2: the 11 jest failures after the change were response-shape expectations (`mode`) plus one real regression fixed (`POST /bookings/availability` without professional must stay 400 when the service needs one). RED was not observed separately: tests and code were written in the same batch. Bookings/availability/catalog jest green, bookings+platform int 83/83, e2e 52 4/4.
 - L6: The public catalog filters inactive professionals, so an empty list is ambiguous there: `GET /api/catalog` adds `mode` to each service.
+- L7: Docker is available since the user installed it: `booking-e2e-mongo` (mongo:latest) runs on port 27018 and replaces the throwaway mongod.
+- L8: T3/T4: RED observed on branding jest before the code. Branding+architecture jest 229/229, branding int 20/20, vitest green, e2e branding + home-texts 5/5. `reserveButton` also names the same action in the navbar and in the contact card, so the home never mixes two labels. The contact block (address, phone, hours) is still placeholder text and is outside SPEC 53.

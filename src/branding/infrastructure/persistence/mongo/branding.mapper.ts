@@ -15,6 +15,7 @@ export function toBranding(record: Partial<BrandingRecord>): Branding {
           updatedAt: new Date(record.logo.updatedAt),
         }
       : null,
+    homeTexts: record.homeTexts ?? {},
   };
 }
 

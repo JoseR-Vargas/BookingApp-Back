@@ -29,10 +29,15 @@ export const BRANDING_MESSAGES = {
     'El color de los botones no contrasta lo suficiente con el fondo (mínimo 2:1).',
   invalidBusinessName: 'El nombre del negocio debe ser texto.',
   businessNameTooLong: 'El nombre del negocio puede tener hasta 60 caracteres.',
+  invalidHomeTexts: 'Los textos de la portada no son válidos.',
+  homeTextTooLong: (label: string, max: number) =>
+    `"${label}" puede tener hasta ${max} caracteres.`,
+  homeTextControlCharacter: (label: string) =>
+    `"${label}" tiene caracteres no permitidos.`,
   invalidLogo: 'El logo debe ser PNG, JPG o WebP de hasta 200 KB.',
 } as const;
 
-/** The name or the colors break a branding rule. */
+/** The name, the colors or the home texts break a branding rule. */
 export class InvalidBrandingError extends DomainError {
   constructor(message: string) {
     super('validation', message);
