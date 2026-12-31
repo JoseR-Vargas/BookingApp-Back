@@ -28,6 +28,13 @@ import {
   PlatformAudit,
   PlatformAuditEntry,
 } from './application/ports/platform-audit.port';
+import {
+  BusinessInvitations,
+  NewBusinessDraft,
+} from './application/ports/business-invitations.port';
+import { PlatformInvitation } from './domain/platform-business';
+import { DomainError } from '../shared/domain/domain-error';
+import { Result, err, ok } from '../shared/domain/result';
 
 export const NOW = new Date('2026-11-26T10:00:00.000Z');
 export const IN_TWO_DAYS = new Date('2026-11-28T10:00:00.000Z');
@@ -232,6 +239,67 @@ export class FakeMetricsCache implements PlatformMetricsCache {
   }
 }
 
+/**
+ * The invitations of the businesses the owner creates (spec 51), in memory: `invite` adds the business
+ * to the list of the installation; `failWith` makes the next call answer that error.
+ */
+export class FakeInvitations implements BusinessInvitations {
+  statuses = new Map<string, PlatformInvitation>();
+  invited: NewBusinessDraft[] = [];
+  resent: { id: string; slug: string; name: string }[] = [];
+  sent = true;
+  failWith?: DomainError;
+  expiresAt = new Date('2026-12-03T10:00:00.000Z');
+  constructor(private readonly tenants: FakeTenants) {}
+
+  invite(draft: NewBusinessDraft): Promise<
+    Result<{
+      businessId: string;
+      invitation: PlatformInvitation;
+      invitationSent: boolean;
+    }>
+  > {
+    if (this.failWith) return Promise.resolve(err(this.failWith));
+    this.invited.push(draft);
+    const slug = typeof draft.slug === 'string' ? draft.slug : 'nuevo';
+    const id = `id-${slug}`;
+    this.tenants.rows.push(
+      aTenant({
+        id,
+        slug,
+        name: String(draft.businessName),
+        trialEndsAt: new Date('2026-12-17T10:00:00.000Z'),
+        emailVerifiedAt: null,
+      }),
+    );
+    const invitation = { pending: true, expiresAt: this.expiresAt };
+    this.statuses.set(id, invitation);
+    return Promise.resolve(
+      ok({ businessId: id, invitation, invitationSent: this.sent }),
+    );
+  }
+
+  resend(business: {
+    id: string;
+    slug: string;
+    name: string;
+  }): Promise<
+    Result<{ invitation: PlatformInvitation; invitationSent: boolean }>
+  > {
+    if (this.failWith) return Promise.resolve(err(this.failWith));
+    this.resent.push(business);
+    const invitation = { pending: true, expiresAt: this.expiresAt };
+    this.statuses.set(business.id, invitation);
+    return Promise.resolve(ok({ invitation, invitationSent: this.sent }));
+  }
+
+  statusOf(business: { id: string }): Promise<PlatformInvitation> {
+    return Promise.resolve(
+      this.statuses.get(business.id) ?? { pending: false, expiresAt: null },
+    );
+  }
+}
+
 /** The whole panel over in-memory adapters, with a fixed clock. */
 export function buildPlatform(options: { now?: Date } = {}) {
   const now = options.now ?? NOW;
@@ -245,7 +313,9 @@ export function buildPlatform(options: { now?: Date } = {}) {
   const admin = new FakeSubscriptionAdmin(subscriptions);
   const metricsCache = new FakeMetricsCache();
   const eraser = new FakeEraser(tenants);
+  const invitations = new FakeInvitations(tenants);
   return {
+    invitations,
     now,
     clock,
     tenants,

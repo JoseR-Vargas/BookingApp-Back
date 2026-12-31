@@ -5,8 +5,8 @@ import {
 } from '../application/ports/verification-policy.port';
 
 /**
- * `SIGNUP_TRIAL` = card (the default) | email | off. `EMAIL_VERIFICATION=off` of the spec 34 still
- * means off. Read at every call so a test can flip it.
+ * `SIGNUP_TRIAL` = email (the default, spec 51) | card | off. `EMAIL_VERIFICATION=off` of the spec 34
+ * still means off. Read at every call so a test can flip it.
  */
 @Injectable()
 export class EnvVerificationPolicy implements VerificationPolicy {
@@ -16,6 +16,6 @@ export class EnvVerificationPolicy implements VerificationPolicy {
       return chosen;
     }
     const legacy = (process.env.EMAIL_VERIFICATION ?? '').trim().toLowerCase();
-    return legacy === 'off' ? 'off' : 'card';
+    return legacy === 'off' ? 'off' : 'email';
   }
 }

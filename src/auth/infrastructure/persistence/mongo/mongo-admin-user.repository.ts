@@ -72,7 +72,7 @@ export class MongoAdminUserRepository
         name: input.name,
         passwordHash: input.passwordHash,
         role: input.role,
-        active: true,
+        active: input.active ?? true,
         createdAt: input.createdAt,
         lastLoginAt: null,
       });

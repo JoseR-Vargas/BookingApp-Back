@@ -203,7 +203,7 @@ confirm.
 
 ## The trial of Mercado Pago, with a card (spec 35)
 
-`SIGNUP_TRIAL=card` (the default) replaces the trial with no card: the signup asks for a plan
+`SIGNUP_TRIAL=card` (chosen explicitly; the default is `email` since the spec 51) replaces the trial with no card: the signup asks for a plan
 (`planId`: `pro` or `negocio`, Pro when it is missing or invalid) and answers a `checkoutUrl`, where the
 owner authorizes a card with Mercado Pago. The subscription is created with
 `auto_recurring.free_trial = { frequency: 21, frequency_type: "days" }` (verified against the real API):
@@ -221,7 +221,9 @@ nothing is charged for 21 days and Mercado Pago charges the first period by itse
   payer) the business is created anyway, with no `checkoutUrl`, and the owner chooses from the panel.
 - Cancelling the plan pauses the subscription in Mercado Pago, so nothing is charged.
 - One business per mailbox (the registry of the spec 34) and throwaway mailboxes are still refused.
-- `SIGNUP_TRIAL=email` is the trial with no card of the specs 33 and 34; `off` is for development and tests.
+- `SIGNUP_TRIAL=email` (the default, spec 51) is the trial with no card of the specs 33 and 34; `off` is
+  for development and tests. Businesses already born with `requiresCard` keep this behavior whatever the
+  variable says.
 
 **The payer can use any account of Mercado Pago** (found in production, 2026-12): a subscription created
 with `POST /preapproval` is tied to the `payer_email` we send, and Mercado Pago rejects a payer who

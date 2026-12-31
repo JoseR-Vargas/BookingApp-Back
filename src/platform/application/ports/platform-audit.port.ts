@@ -10,7 +10,9 @@ export type PlatformAction =
   | 'extend-trial'
   | 'change-plan'
   | 'allow-resume'
-  | 'delete';
+  | 'delete'
+  | 'add-business'
+  | 'resend-invitation';
 
 /** One manual action, with what it changed. */
 export interface PlatformAuditEntry {

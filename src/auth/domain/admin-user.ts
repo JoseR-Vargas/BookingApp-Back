@@ -33,6 +33,11 @@ export interface NewAdminUser {
   passwordHash: string;
   role: AdminRole;
   createdAt: Date;
+  /**
+   * False for the admin of a business the owner of the system created (spec 51): it cannot log in,
+   * nor ask for a link, until it accepts the invitation. Absent = active.
+   */
+  active?: boolean;
 }
 
 /** The fields of an account that may change. */

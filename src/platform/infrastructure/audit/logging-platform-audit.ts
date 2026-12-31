@@ -34,6 +34,10 @@ export class LoggingPlatformAudit implements PlatformAudit {
         return `Cambio manual de plan del negocio ${entry.businessId}: de ${
           entry.from ?? 'ninguno'
         } a ${entry.to ?? 'ninguno'}.`;
+      case 'add-business':
+        return `Negocio ${entry.businessId} (${entry.detail ?? ''}) agregado por el dueño del sistema; se invitó a su administrador.`;
+      case 'resend-invitation':
+        return `Negocio ${entry.businessId}: el dueño del sistema reenvió la invitación a su administrador.`;
       case 'delete':
         return `Negocio ${entry.businessId} eliminado por el dueño del sistema. ${
           entry.detail ?? ''

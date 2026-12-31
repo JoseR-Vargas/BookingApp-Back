@@ -27,6 +27,7 @@ import { ListAdminUsersUseCase } from './application/use-cases/list-admin-users.
 import { LoginAdminUseCase } from './application/use-cases/login-admin.use-case';
 import { LogoutAdminUseCase } from './application/use-cases/logout-admin.use-case';
 import { RotateAdminPasswordUseCase } from './application/use-cases/rotate-admin-password.use-case';
+import { ActivateInvitedAdminUseCase } from './application/use-cases/activate-invited-admin.use-case';
 import { BillingModule } from '../billing/billing.module';
 import { EmailModule } from '../email/email.module';
 import {
@@ -142,6 +143,7 @@ export const adminLoginIpLimit = (
     ChangeAdminUserRoleUseCase,
     DeactivateAdminUserUseCase,
     RotateAdminPasswordUseCase,
+    ActivateInvitedAdminUseCase,
     RequestPasswordResetUseCase,
     ResetAdminPasswordUseCase,
   ],
@@ -154,6 +156,8 @@ export const adminLoginIpLimit = (
     AuthenticateAdminSessionUseCase,
     CreateAdminUserUseCase,
     LoginAdminUseCase,
+    // The admin of a business created by the owner chooses its password with it (spec 51).
+    ActivateInvitedAdminUseCase,
   ],
 })
 export class AuthModule {}

@@ -67,7 +67,7 @@ export class InMemoryAdminUserRepository
       email: input.email,
       name: input.name,
       role: input.role,
-      active: true,
+      active: input.active ?? true,
       createdAt: new Date(input.createdAt),
       lastLoginAt: null,
     };

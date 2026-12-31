@@ -44,12 +44,31 @@ import { SIGNUP_RATE_LIMITER } from './application/ports/signup-rate-limiter.por
 import { TRIAL_PLAN_STARTER } from './application/ports/trial-plan-starter.port';
 import { BillingTrialPlanStarter } from './infrastructure/billing-trial-plan-starter';
 import { WELCOME_NOTIFIER } from './application/ports/welcome-notifier.port';
+import { ConfirmBusinessEmailUseCase } from './application/use-cases/confirm-business-email.use-case';
+import { PrepareBusinessUseCase } from './application/use-cases/prepare-business.use-case';
 import { ProvisionBusinessUseCase } from './application/use-cases/provision-business.use-case';
 import { SignUpBusinessUseCase } from './application/use-cases/sign-up-business.use-case';
 import { CatalogBusinessSeeder } from './infrastructure/catalog-business-seeder';
 import { EmailWelcomeNotifier } from './infrastructure/email-welcome-notifier';
 import { SignupController } from './infrastructure/http/signup.controller';
 import { DEFAULT_SIGNUP_LIMIT } from './infrastructure/rate-limit/in-memory-signup-rate-limiter';
+import { ADMIN_INVITATION_STORE } from './application/ports/admin-invitation-store.port';
+import { INVITATION_MAILER } from './application/ports/invitation-mailer.port';
+import { AcceptInvitationUseCase } from './application/use-cases/accept-invitation.use-case';
+import { ClaimInvitationUseCase } from './application/use-cases/claim-invitation.use-case';
+import { ClaimTrialEmailUseCase } from './application/use-cases/claim-trial-email.use-case';
+import { GetInvitationStatusUseCase } from './application/use-cases/get-invitation-status.use-case';
+import { InviteBusinessUseCase } from './application/use-cases/invite-business.use-case';
+import { IssueInvitationUseCase } from './application/use-cases/issue-invitation.use-case';
+import { ResendInvitationUseCase } from './application/use-cases/resend-invitation.use-case';
+import { SetUpInvitedBusinessUseCase } from './application/use-cases/set-up-invited-business.use-case';
+import { AcceptInvitationController } from './infrastructure/http/accept-invitation.controller';
+import { EmailInvitationMailer } from './infrastructure/mail/email-invitation-mailer';
+import {
+  AdminInvitationRecord,
+  AdminInvitationSchema,
+} from './infrastructure/persistence/mongo/admin-invitation.entity';
+import { MongoAdminInvitationStore } from './infrastructure/persistence/mongo/mongo-admin-invitation.store';
 
 /** `SIGNUP_RATE_LIMIT_MAX` overrides the 5 signups per hour per IP (tests, staging). */
 const signupLimit = () => {
@@ -72,12 +91,15 @@ const signupLimit = () => {
     MongooseModule.forFeature([
       { name: TrialEmailRecord.name, schema: TrialEmailSchema },
       { name: EmailVerificationRecord.name, schema: EmailVerificationSchema },
+      // The invitations of the admins of the businesses the owner creates (spec 51).
+      { name: AdminInvitationRecord.name, schema: AdminInvitationSchema },
     ]),
   ],
   controllers: [
     SignupController,
     VerifyEmailController,
     ResendVerificationController,
+    AcceptInvitationController,
   ],
   providers: [
     { provide: CLOCK, useClass: SystemClock },
@@ -107,11 +129,30 @@ const signupLimit = () => {
       max: 3,
       windowMs: 60 * 60 * 1000,
     })),
+    PrepareBusinessUseCase,
     ProvisionBusinessUseCase,
     SignUpBusinessUseCase,
+    ConfirmBusinessEmailUseCase,
     IssueEmailVerificationUseCase,
     VerifyEmailUseCase,
     ResendVerificationUseCase,
+    // The businesses the owner of the system adds (spec 51).
+    { provide: ADMIN_INVITATION_STORE, useClass: MongoAdminInvitationStore },
+    { provide: INVITATION_MAILER, useClass: EmailInvitationMailer },
+    ClaimTrialEmailUseCase,
+    IssueInvitationUseCase,
+    SetUpInvitedBusinessUseCase,
+    InviteBusinessUseCase,
+    ClaimInvitationUseCase,
+    AcceptInvitationUseCase,
+    ResendInvitationUseCase,
+    GetInvitationStatusUseCase,
+  ],
+  // The panel of the owner of the system adds businesses through them (spec 51).
+  exports: [
+    InviteBusinessUseCase,
+    ResendInvitationUseCase,
+    GetInvitationStatusUseCase,
   ],
 })
 export class SignupModule {}

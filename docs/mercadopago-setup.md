@@ -124,7 +124,9 @@ redesplegar. Se puede ver el resultado en *Cron Jobs* del proyecto en Vercel.
 
 ## La prueba gratis de 21 días con tarjeta (spec 35)
 
-Desde la spec 35 la prueba de un negocio nuevo la maneja Mercado Pago: el cliente elige Pro o Negocio,
+Desde la spec 51 la prueba por defecto es **sin tarjeta** (`SIGNUP_TRIAL=email`). La prueba con tarjeta
+de la spec 35 sigue disponible poniendo `SIGNUP_TRIAL=card`, y los negocios que ya nacieron con ella la
+conservan. Con `SIGNUP_TRIAL=card` la prueba de un negocio nuevo la maneja Mercado Pago: el cliente elige Pro o Negocio,
 autoriza su tarjeta y **no se cobra nada durante 21 días**. El día 22 Mercado Pago cobra solo. Si el
 cliente cancela antes (botón "Cancelar al final del período" del panel, que pausa la suscripción) no
 paga nada.
@@ -136,5 +138,5 @@ paga nada.
 - Para probar en el sandbox, entra con el comprador de prueba y paga con la tarjeta de prueba. Mercado
   Pago muestra "21 días gratis" y no cobra.
 - En producción no puedes pagar con la misma cuenta que cobra: usa otra cuenta de Mercado Pago.
-- Variable: `SIGNUP_TRIAL` (`card` por defecto, `email` para la prueba sin tarjeta de las specs 33 y 34,
+- Variable: `SIGNUP_TRIAL` (`email` por defecto desde la spec 51: la prueba sin tarjeta de las specs 33 y 34; `card` para esta prueba con tarjeta;
   `off` solo para desarrollo y tests).

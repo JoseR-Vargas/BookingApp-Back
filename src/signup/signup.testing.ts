@@ -36,8 +36,24 @@ import {
   WelcomeMessage,
   WelcomeNotifier,
 } from './application/ports/welcome-notifier.port';
+import { PrepareBusinessUseCase } from './application/use-cases/prepare-business.use-case';
 import { ProvisionBusinessUseCase } from './application/use-cases/provision-business.use-case';
 import { SignUpBusinessUseCase } from './application/use-cases/sign-up-business.use-case';
+import { ActivateInvitedAdminUseCase } from '../auth/application/use-cases/activate-invited-admin.use-case';
+import {
+  InvitationMailer,
+  InvitationMessage,
+} from './application/ports/invitation-mailer.port';
+import { AcceptInvitationUseCase } from './application/use-cases/accept-invitation.use-case';
+import { ClaimInvitationUseCase } from './application/use-cases/claim-invitation.use-case';
+import { ClaimTrialEmailUseCase } from './application/use-cases/claim-trial-email.use-case';
+import { ConfirmBusinessEmailUseCase } from './application/use-cases/confirm-business-email.use-case';
+import { GetInvitationStatusUseCase } from './application/use-cases/get-invitation-status.use-case';
+import { InviteBusinessUseCase } from './application/use-cases/invite-business.use-case';
+import { IssueInvitationUseCase } from './application/use-cases/issue-invitation.use-case';
+import { ResendInvitationUseCase } from './application/use-cases/resend-invitation.use-case';
+import { SetUpInvitedBusinessUseCase } from './application/use-cases/set-up-invited-business.use-case';
+import { InMemoryAdminInvitationStore } from './infrastructure/persistence/in-memory/in-memory-admin-invitation.store';
 
 export const NOW = new Date('2026-11-25T10:00:00Z');
 export const clock: Clock = { now: () => NOW };
@@ -207,8 +223,7 @@ export function buildSignup() {
     clock,
   );
   const provision = new ProvisionBusinessUseCase(
-    seeder,
-    createUser,
+    new PrepareBusinessUseCase(seeder, createUser),
     login,
     welcome,
   );
@@ -242,5 +257,119 @@ export function buildSignup() {
     issue,
     context,
     useCase,
+  };
+}
+
+/** Remembers the invitations that would have been emailed; `sent` says whether the mail left. */
+export class InvitationMails implements InvitationMailer {
+  messages: InvitationMessage[] = [];
+  sent = true;
+  send(message: InvitationMessage) {
+    this.messages.push(message);
+    return Promise.resolve(this.sent);
+  }
+}
+
+/**
+ * Test-only wiring of the invitation of the owner of the system (spec 51): the real use cases over
+ * the in-memory adapters of `buildSignup`, a movable clock and the real account use cases.
+ */
+export function buildInvitations() {
+  const signup = buildSignup();
+  const time = { now: NOW };
+  const movable: Clock = { now: () => time.now };
+  const tokens = new NodeSessionTokens();
+  const invitations = new InMemoryAdminInvitationStore();
+  const invitationMails = new InvitationMails();
+  const verified: { id: string; at: Date; endsAt: Date }[] = [];
+  const invalidated: string[] = [];
+  const tenantsService = new TenantService(
+    signup.tenants,
+    signup.tenants,
+    movable,
+  );
+  const createUser = new CreateAdminUserUseCase(signup.users, hasher, movable);
+  const login = new LoginAdminUseCase(
+    signup.users,
+    signup.users,
+    signup.sessions,
+    hasher,
+    tokens,
+    movable,
+  );
+  const issueInvitation = new IssueInvitationUseCase(
+    invitations,
+    invitationMails,
+    tokens,
+    movable,
+  );
+  const invite = new InviteBusinessUseCase(
+    new ClaimTrialEmailUseCase(signup.policy, signup.trialEmails),
+    tenantsService,
+    movable,
+    {
+      erase: (id) => {
+        signup.erased.push(id);
+        signup.tenants.rows = signup.tenants.rows.filter((t) => t.id !== id);
+        return Promise.resolve();
+      },
+    },
+    new SetUpInvitedBusinessUseCase(
+      signup.context,
+      new PrepareBusinessUseCase(signup.seeder, createUser),
+      tokens,
+      signup.trialPlans,
+      issueInvitation,
+    ),
+  );
+  const confirm = new ConfirmBusinessEmailUseCase(
+    signup.context,
+    signup.trialPlans,
+    {
+      markEmailVerified: (id, at, endsAt) => {
+        verified.push({ id, at, endsAt });
+        const row = signup.tenants.rows.find((t) => t.id === id)!;
+        row.emailVerifiedAt = at;
+        row.trialEndsAt = endsAt;
+        return Promise.resolve({ ...row });
+      },
+    },
+    { invalidate: (slug) => invalidated.push(slug) },
+    movable,
+  );
+  const accept = new AcceptInvitationUseCase(
+    new ClaimInvitationUseCase(invitations, tokens, movable),
+    new ActivateInvitedAdminUseCase(signup.users, signup.sessions, hasher),
+    confirm,
+    signup.context,
+  );
+  const resend = new ResendInvitationUseCase(
+    signup.context,
+    invitations,
+    signup.users,
+    issueInvitation,
+  );
+  const status = new GetInvitationStatusUseCase(signup.context, invitations);
+  /** Runs `fn` inside the business of `slug`, like a request with `X-Tenant`. */
+  const inBusiness = <T>(slug: string, fn: () => Promise<T>): Promise<T> => {
+    const tenant = signup.tenants.rows.find((t) => t.slug === slug)!;
+    return signup.context.run(
+      { id: tenant.id, slug: tenant.slug, isDefault: tenant.isDefault },
+      fn,
+    );
+  };
+  return {
+    ...signup,
+    time,
+    invitations,
+    invitationMails,
+    verified,
+    invalidated,
+    login,
+    invite,
+    accept,
+    resend,
+    status,
+    inBusiness,
   };
 }

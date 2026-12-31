@@ -1,4 +1,5 @@
 import { SignUpCommand } from './sign-up-business.use-case';
+import { PrepareBusinessUseCase } from './prepare-business.use-case';
 import { ProvisionBusinessUseCase } from './provision-business.use-case';
 import { SignUpBusinessUseCase } from './sign-up-business.use-case';
 import { TenantService } from '../../../tenancy/application/tenant.service';
@@ -200,8 +201,9 @@ describe('SignUpBusinessUseCase', () => {
       const failing = new SignUpBusinessUseCase(
         new TenantService(app.tenants, app.tenants, clock),
         new ProvisionBusinessUseCase(
-          app.seeder,
-          { execute: jest.fn() } as unknown as CreateAdminUserUseCase,
+          new PrepareBusinessUseCase(app.seeder, {
+            execute: jest.fn(),
+          } as unknown as CreateAdminUserUseCase),
           { execute: jest.fn() } as unknown as LoginAdminUseCase,
           app.welcome,
         ),

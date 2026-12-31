@@ -1,14 +1,20 @@
 import { EnvVerificationPolicy } from './env-verification-policy';
 
-describe('EnvVerificationPolicy (spec 35)', () => {
+describe('EnvVerificationPolicy (specs 35 and 51)', () => {
   const saved = { ...process.env };
   afterEach(() => {
     process.env = { ...saved };
   });
   const mode = () => new EnvVerificationPolicy().mode();
 
-  it('is the trial with a card when nothing is set', () => {
+  it('is the trial with no card and a confirmed email when nothing is set (spec 51)', () => {
     delete process.env.SIGNUP_TRIAL;
+    delete process.env.EMAIL_VERIFICATION;
+    expect(mode()).toBe('email');
+  });
+
+  it('keeps the trial with a card only when SIGNUP_TRIAL=card is set explicitly', () => {
+    process.env.SIGNUP_TRIAL = 'card';
     delete process.env.EMAIL_VERIFICATION;
     expect(mode()).toBe('card');
   });
@@ -27,7 +33,7 @@ describe('EnvVerificationPolicy (spec 35)', () => {
     expect(mode()).toBe('off');
     process.env.SIGNUP_TRIAL = 'nonsense';
     process.env.EMAIL_VERIFICATION = 'on';
-    expect(mode()).toBe('card');
+    expect(mode()).toBe('email');
   });
 
   it('lets SIGNUP_TRIAL win over EMAIL_VERIFICATION', () => {

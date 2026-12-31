@@ -33,6 +33,8 @@ export const SCOPED_COLLECTIONS = [
   'admin_sessions',
   // One subscription per business (spec 23). `payment_events` is NOT here: it is global.
   'subscriptions',
+  // The invitations of the admins of the businesses the owner creates (spec 51).
+  'admin_invitations',
 ] as const;
 
 /** The name of the unique index that keeps a confirmed booking alone. */

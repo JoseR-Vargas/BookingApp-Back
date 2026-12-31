@@ -4,6 +4,7 @@ import {
   DERIVED_SLUG_MESSAGE,
   ValidSignup,
   slugFromName,
+  validateBusinessInvite,
   validateSignup,
 } from './signup.rules';
 
@@ -114,5 +115,43 @@ describe('validateSignup', () => {
       validateSignup(draft({ businessName: '', email: 'bad' })),
     );
     expect(error.message).toContain('nombre del negocio');
+  });
+});
+
+describe('validateBusinessInvite (spec 51)', () => {
+  const invite = (over: Record<string, unknown> = {}) => ({
+    businessName: 'Barbería Sur',
+    adminName: 'Ana',
+    email: ' Ana@Example.com ',
+    ...over,
+  });
+
+  it('accepts the fields of the signup without a password and derives the slug', () => {
+    expect(validateBusinessInvite(invite())).toEqual({
+      ok: true,
+      value: {
+        businessName: 'Barbería Sur',
+        adminName: 'Ana',
+        email: 'ana@example.com',
+        slug: 'barberia-sur',
+      },
+    });
+  });
+
+  it('breaks the same rules as the signup, with the same messages', () => {
+    const message = (over: Record<string, unknown>) => {
+      const result = validateBusinessInvite(invite(over));
+      if (result.ok) throw new Error('expected an Err');
+      return result.error.message;
+    };
+    expect(message({ businessName: '' })).toBe(
+      'El nombre del negocio debe tener de 1 a 80 caracteres.',
+    );
+    expect(message({ adminName: '' })).toBe(
+      'El nombre debe tener entre 1 y 80 caracteres.',
+    );
+    expect(message({ email: 'nope' })).toBe('El correo no es válido.');
+    expect(message({ slug: 'Admin' })).toBe('El slug "admin" está reservado.');
+    expect(message({ businessName: '!!' })).toBe(DERIVED_SLUG_MESSAGE);
   });
 });
