@@ -58,6 +58,39 @@ The local Mongo has no multi-document transactions, so the flow compensates:
 The welcome email is sent in the background: without `GMAIL_USER` / `GMAIL_APP_PASSWORD`, or
 if the send fails, the signup still succeeds and only a warning is logged.
 
+## How a new business earns its trial (`SIGNUP_TRIAL`, specs 34, 35 and 51)
+
+| `SIGNUP_TRIAL`    | What `POST /api/signup` does                                                                                                  |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `email` (default) | The trial Pro of 21 days with **no card**: `planId` is ignored, no `checkoutUrl`, no `requiresCard`; the business stays closed to the public until the owner opens the link of confirmation, and the 21 days count from then. One trial per mailbox, no throwaway mailboxes. |
+| `card`            | Only when set explicitly: the trial of Mercado Pago with a card of the spec 35 (`checkoutUrl`, `requiresCard: true`).          |
+| `off`             | Nothing is asked (development and tests). `EMAIL_VERIFICATION=off` still means `off`.                                         |
+
+The default changed from `card` to `email` in the spec 51: a deploy where the variable is set to `card`
+keeps the card. Businesses already born with `requiresCard` keep the behavior of the spec 35.
+
+## Businesses added by the owner of the system (spec 51)
+
+`POST /api/platform/tenants` (see `docs/platform.md`) creates a business with the same provisioning
+(`PrepareBusinessUseCase`: base and owner; the trial Pro; the mailbox claimed by
+`ClaimTrialEmailUseCase`) but no password and no session: the admin gets an invitation by email,
+`<PUBLIC_APP_URL>/n/<slug>/activar?token=<token>`. The token is 32 random bytes; only its SHA-256 is
+kept in `admin_invitations` (scoped by business, unique `tokenHash`, no TTL so an expired link still
+reads as pending). A link lasts 7 days and serves once; "Reenviar invitación" revokes the earlier ones.
+
+### `POST /api/admin/invitation/accept`
+
+Public (no admin guard), in the business of `X-Tenant`, like the login. Body
+`{ "token": "...", "password": "..." }` (zod: `token` up to 128 characters, `password` 10 to 128).
+
+| Answer                                                                                             | When                                                    |
+| -------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `200 { "message": "Listo. Ya puedes entrar a tu negocio." }`                                       | the password is set and the inactive account activated, every session of the account is closed (`ActivateInvitedAdminUseCase`), the email counts as confirmed and the 21 days of the trial Pro start now (`ConfirmBusinessEmailUseCase`, the same step as the link of confirmation) |
+| `400 { "statusCode": 400, "message": "Datos inválidos.", "fields": [...] }`                       | a field missing, not a text, or out of its length       |
+| `400` `El enlace no es válido o ya venció. Pide uno nuevo al administrador de BookingApp.`         | token unknown, expired, used, revoked or of another business |
+
+No session is opened: the admin logs in with the new password.
+
 ## Rate limit
 
 `SignupRateLimiter` (port) with an in-memory sliding window per IP (`request.ip`): 5 attempts
@@ -104,7 +137,11 @@ Admin routes, catalog, availability reads, accounts and cancellation keep workin
 
 `src/signup` (`MIGRATED_MODULES` and `RESULT_MODULES`): `domain/signup.rules.ts`;
 `application/` ports `BusinessSeeder`, `WelcomeNotifier`, `SignupRateLimiter`, use cases
-`SignUpBusinessUseCase` (tenant + compensation) and `ProvisionBusinessUseCase` (seed, owner,
-session, welcome); `infrastructure/` controller, in-memory limiter, catalog seeder adapter,
+`SignUpBusinessUseCase` (tenant + compensation) and `ProvisionBusinessUseCase` (`PrepareBusinessUseCase`
+seed + owner, then session and welcome). Spec 51 adds the port `AdminInvitationStore` (Mongo and
+in-memory adapters, one shared contract) and `InvitationMailer`, and the use cases
+`InviteBusinessUseCase`, `SetUpInvitedBusinessUseCase`, `IssueInvitationUseCase`,
+`ClaimInvitationUseCase`, `AcceptInvitationUseCase`, `ResendInvitationUseCase`,
+`GetInvitationStatusUseCase` and `ConfirmBusinessEmailUseCase` (shared with `VerifyEmailUseCase`); `infrastructure/` controller, in-memory limiter, catalog seeder adapter,
 email welcome adapter. `src/tenancy` also joined both lists: `TenantEraser`,
 `TenantBookingCounter`, `GetTrialStatusUseCase`, `trial.rules.ts`.

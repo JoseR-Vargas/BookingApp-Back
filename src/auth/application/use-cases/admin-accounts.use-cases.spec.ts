@@ -14,6 +14,7 @@ import { ListAdminUsersUseCase } from './list-admin-users.use-case';
 import { LoginAdminUseCase } from './login-admin.use-case';
 import { LogoutAdminUseCase } from './logout-admin.use-case';
 import { RotateAdminPasswordUseCase } from './rotate-admin-password.use-case';
+import { ActivateInvitedAdminUseCase } from './activate-invited-admin.use-case';
 
 /** A fast, deterministic hasher: the real scrypt has its own spec. */
 class FakeHasher implements PasswordHasher {
@@ -398,6 +399,76 @@ describe('admin accounts use cases', () => {
       expect(
         errorOf(await rotate.execute('nope', 'brand-new-password')).kind,
       ).toBe('not-found');
+    });
+  });
+
+  describe('an account created inactive for an invitation (spec 51)', () => {
+    const invited = async () =>
+      valueOf(
+        await create.execute(
+          {
+            email: 'ana@example.com',
+            name: 'Ana',
+            password: 'a-long-password',
+            role: 'owner',
+          },
+          { active: false },
+        ),
+      );
+
+    it('is stored inactive and the login answers the same error as a wrong password', async () => {
+      expect(await invited()).toMatchObject({ active: false });
+      const pending = errorOf(
+        await login.execute({
+          email: 'ana@example.com',
+          password: 'a-long-password',
+        }),
+      );
+      const wrong = errorOf(
+        await login.execute({ email: 'ana@example.com', password: 'nope' }),
+      );
+      expect(pending).toEqual(wrong);
+      expect(pending.message).toBe(ADMIN_MESSAGES.invalidCredentials);
+    });
+
+    it('becomes active with its first password, and every session is closed', async () => {
+      const user = await invited();
+      const activate = new ActivateInvitedAdminUseCase(users, sessions, hasher);
+      await sessions.create({
+        userId: user.id,
+        tokenHash: 'stale',
+        createdAt: now,
+        expiresAt: new Date(now.getTime() + 60_000),
+      });
+
+      expect(
+        valueOf(await activate.execute(user.id, 'brand-new-password')),
+      ).toMatchObject({ id: user.id, active: true });
+      await expect(sessions.findByTokenHash('stale')).resolves.toBeNull();
+      valueOf(
+        await login.execute({
+          email: 'ana@example.com',
+          password: 'brand-new-password',
+        }),
+      );
+    });
+
+    it('refuses a short password and keeps the account inactive', async () => {
+      const user = await invited();
+      const activate = new ActivateInvitedAdminUseCase(users, sessions, hasher);
+      expect(errorOf(await activate.execute(user.id, 'short')).message).toBe(
+        ADMIN_MESSAGES.shortPassword,
+      );
+      await expect(users.findById(user.id)).resolves.toMatchObject({
+        active: false,
+      });
+      expect(
+        errorOf(await activate.execute('nope', 'brand-new-password')).kind,
+      ).toBe('not-found');
+    });
+
+    it('leaves the accounts created by the panel active, as before', async () => {
+      expect(valueOf(await newUser())).toMatchObject({ active: true });
     });
   });
 

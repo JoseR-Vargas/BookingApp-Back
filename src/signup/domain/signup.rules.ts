@@ -63,10 +63,46 @@ export function slugFromName(name: string): string {
 export const DERIVED_SLUG_MESSAGE =
   'No pudimos crear una dirección a partir del nombre: elige una dirección (slug) de 3 a 40 caracteres.';
 
+/** What the owner of the system typed to create a business (spec 51): the signup without a password. */
+export type BusinessInviteDraft = Omit<SignupDraft, 'password'>;
+
+/** A business the owner of the system may create: the signup without a password. */
+export type ValidBusinessInvite = Omit<ValidSignup, 'password'>;
+
 /** Validates a signup; stops at the first broken rule. */
 export function validateSignup(
   draft: SignupDraft,
 ): Result<ValidSignup, DomainError> {
+  return validateBusiness(draft, () => validatePassword(draft.password));
+}
+
+/** Validates the business the owner of the system creates (spec 51) with the rules of the signup. */
+export function validateBusinessInvite(
+  draft: BusinessInviteDraft,
+): Result<ValidBusinessInvite, DomainError> {
+  const valid = validateBusiness(draft, () => ok(undefined));
+  if (!valid.ok) return valid;
+  const { businessName, adminName, email, slug } = valid.value;
+  return ok({ businessName, adminName, email, slug });
+}
+
+/**
+ * The rules of a new business, in the order of the signup form; `secret` checks the password between
+ * the email and the slug (or nothing, when there is none).
+ */
+function validateBusiness<P>(
+  draft: BusinessInviteDraft,
+  secret: () => Result<P, DomainError>,
+): Result<
+  {
+    businessName: string;
+    adminName: string;
+    email: string;
+    password: P;
+    slug: string;
+  },
+  DomainError
+> {
   const businessName =
     typeof draft.businessName === 'string' ? draft.businessName.trim() : '';
   if (!isValidName(businessName)) {
@@ -80,7 +116,7 @@ export function validateSignup(
   if (!adminName.ok) return adminName;
   const email = normalizeEmail(draft.email);
   if (!email.ok) return email;
-  const password = validatePassword(draft.password);
+  const password = secret();
   if (!password.ok) return password;
   const slug = chooseSlug(draft.slug, businessName);
   if (!slug.ok) return slug;

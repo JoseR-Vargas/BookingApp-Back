@@ -52,6 +52,21 @@ export function describeAdminUserRepositoryContract(
       await expect(repo.reader.findById(created!.id)).resolves.toEqual(created);
     });
 
+    it('creates an inactive account when asked to, which keeps its credentials (spec 51)', async () => {
+      const created = await repo.writer.create(draft({ active: false }));
+      expect(created).toMatchObject({ active: false });
+      await expect(repo.reader.findById(created!.id)).resolves.toMatchObject({
+        active: false,
+      });
+      await expect(
+        repo.reader.findCredentialsByEmail('ana@example.com'),
+      ).resolves.toMatchObject({
+        user: { active: false },
+        passwordHash: 'hash-1',
+      });
+      await expect(repo.reader.countActiveOwners()).resolves.toBe(0);
+    });
+
     it('answers null for an email already taken and keeps one account', async () => {
       await repo.writer.create(draft());
       await expect(

@@ -1,6 +1,7 @@
 import { NodeSessionTokens } from '../../../auth/infrastructure/crypto/node-session-tokens';
 import { TenantService } from '../../../tenancy/application/tenant.service';
 import { buildSignup, NOW } from '../../signup.testing';
+import { ConfirmBusinessEmailUseCase } from './confirm-business-email.use-case';
 import { ResendVerificationUseCase } from './resend-verification.use-case';
 import { VerifyEmailUseCase } from './verify-email.use-case';
 
@@ -14,22 +15,26 @@ async function setup() {
   const tenants = new TenantService(app.tenants, app.tenants, {
     now: () => time.now,
   });
+  const clockNow = { now: () => time.now };
   const verify = new VerifyEmailUseCase(
     app.verifications,
     tenants,
-    app.context,
-    app.trialPlans,
-    {
-      markEmailVerified: (id, at, endsAt) => {
-        verified.push({ id, at, endsAt });
-        const row = app.tenants.rows.find((t) => t.id === id)!;
-        row.emailVerifiedAt = at;
-        row.trialEndsAt = endsAt;
-        return Promise.resolve(row);
+    new ConfirmBusinessEmailUseCase(
+      app.context,
+      app.trialPlans,
+      {
+        markEmailVerified: (id, at, endsAt) => {
+          verified.push({ id, at, endsAt });
+          const row = app.tenants.rows.find((t) => t.id === id)!;
+          row.emailVerifiedAt = at;
+          row.trialEndsAt = endsAt;
+          return Promise.resolve(row);
+        },
       },
-    },
-    { invalidate: (slug) => invalidated.push(slug) },
-    { now: () => time.now },
+      { invalidate: (slug) => invalidated.push(slug) },
+      clockNow,
+    ),
+    clockNow,
     new NodeSessionTokens(),
   );
   await app.useCase.execute({

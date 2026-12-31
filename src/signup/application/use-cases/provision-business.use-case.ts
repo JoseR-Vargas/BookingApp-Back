@@ -4,24 +4,22 @@
 // must run inside the scope of the new business.
 
 import { Inject, Injectable } from '@nestjs/common';
-import { CreateAdminUserUseCase } from '../../../auth/application/use-cases/create-admin-user.use-case';
 import {
   LoginAdminUseCase,
   LoginOutcome,
 } from '../../../auth/application/use-cases/login-admin.use-case';
 import { Result } from '../../../shared/domain/result';
 import { ValidSignup } from '../../domain/signup.rules';
-import { BUSINESS_SEEDER, BusinessSeeder } from '../ports/business-seeder.port';
 import {
   WELCOME_NOTIFIER,
   WelcomeNotifier,
 } from '../ports/welcome-notifier.port';
+import { PrepareBusinessUseCase } from './prepare-business.use-case';
 
 @Injectable()
 export class ProvisionBusinessUseCase {
   constructor(
-    @Inject(BUSINESS_SEEDER) private readonly seeder: BusinessSeeder,
-    private readonly createUser: CreateAdminUserUseCase,
+    private readonly prepare: PrepareBusinessUseCase,
     private readonly login: LoginAdminUseCase,
     @Inject(WELCOME_NOTIFIER) private readonly welcome: WelcomeNotifier,
   ) {}
@@ -30,13 +28,7 @@ export class ProvisionBusinessUseCase {
     signup: ValidSignup,
     userAgent?: string,
   ): Promise<Result<LoginOutcome>> {
-    await this.seeder.seedBase();
-    const owner = await this.createUser.execute({
-      email: signup.email,
-      name: signup.adminName,
-      password: signup.password,
-      role: 'owner',
-    });
+    const owner = await this.prepare.execute(signup);
     if (!owner.ok) return owner;
     const session = await this.login.execute({
       email: signup.email,

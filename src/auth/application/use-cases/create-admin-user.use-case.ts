@@ -10,7 +10,11 @@ import {
 import { ADMIN_USER_WRITER, AdminUserWriter } from '../ports/admin-user.writer';
 import { PASSWORD_HASHER, PasswordHasher } from '../ports/password-hasher.port';
 
-/** Creates an account in the business in force. Also the bootstrap of the first owner. */
+/**
+ * Creates an account in the business in force. Also the bootstrap of the first owner. `active: false`
+ * is only for the admin of a business the owner of the system creates (spec 51): the HTTP edge never
+ * passes it.
+ */
 @Injectable()
 export class CreateAdminUserUseCase {
   constructor(
@@ -19,7 +23,10 @@ export class CreateAdminUserUseCase {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  async execute(draft: NewAdminUserDraft): Promise<Result<AdminUser>> {
+  async execute(
+    draft: NewAdminUserDraft,
+    options: { active?: boolean } = {},
+  ): Promise<Result<AdminUser>> {
     const valid = validateNewAdminUser(draft);
     if (!valid.ok) return valid;
     const created = await this.users.create({
@@ -28,6 +35,7 @@ export class CreateAdminUserUseCase {
       role: valid.value.role,
       passwordHash: await this.hasher.hash(valid.value.password),
       createdAt: this.clock.now(),
+      ...(options.active === false ? { active: false } : {}),
     });
     return created ? ok(created) : err(new AdminEmailTakenError());
   }
