@@ -81,7 +81,12 @@ export class ServiceHasUpcomingBookingsError extends DomainError {
   }
 }
 
-export type ServiceSelectionFailure = 'empty' | 'duplicate' | 'unknown';
+export type ServiceSelectionFailure =
+  | 'empty'
+  | 'duplicate'
+  | 'unknown'
+  /** Services with and without professional together (spec 52). */
+  | 'mixed';
 
 const SELECTION_MESSAGES: Record<
   ServiceSelectionFailure,
@@ -90,6 +95,8 @@ const SELECTION_MESSAGES: Record<
   empty: () => 'debes seleccionar al menos un servicio',
   duplicate: (serviceId) => `el servicio ${serviceId} está repetido`,
   unknown: (serviceId) => `el servicio ${serviceId} no existe`,
+  mixed: () =>
+    'Este servicio se reserva aparte: no se combina con servicios con profesional.',
 };
 
 /** A list of service ids that cannot become a selection. */

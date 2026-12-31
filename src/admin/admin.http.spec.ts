@@ -193,7 +193,6 @@ describe('Admin HTTP contract', () => {
       { price: -1 },
       { duration: 4 },
       { duration: 481 },
-      { professionals: [] },
       { professionals: ['ghost'] },
     ]) {
       const res = await request(app.getHttpServer())

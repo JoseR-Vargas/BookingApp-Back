@@ -70,12 +70,8 @@ describe('validateServiceCreate', () => {
       'duration must be an integer between 5 and 480',
     ],
     [
-      { ...valid, professionals: [] },
-      'professionals must be a non-empty array of professional ids',
-    ],
-    [
       { ...valid, professionals: 'alex' },
-      'professionals must be a non-empty array of professional ids',
+      'professionals must be an array of professional ids',
     ],
     [
       { ...valid, professionals: [''] },
@@ -103,6 +99,12 @@ describe('validateServiceCreate', () => {
       validateServiceCreate({ ...valid, price: -1, duration: 1 }),
       'price must be an integer >= 0',
     );
+  });
+
+  it('accepts a service without professionals (spec 52)', () => {
+    expect(
+      valueOf(validateServiceCreate({ ...valid, professionals: [] })),
+    ).toMatchObject({ professionals: [] });
   });
 
   it.each([null, undefined, 'text', []])(
@@ -140,7 +142,9 @@ describe('validateServiceUpdate', () => {
   it('validates the provided fields with the same rules', () => {
     rejects(validateServiceUpdate({ duration: 3 }), /duration must be/);
     rejects(validateServiceUpdate({ price: -5 }), /price must be/);
-    rejects(validateServiceUpdate({ professionals: [] }), /non-empty/);
+    expect(valueOf(validateServiceUpdate({ professionals: [] }))).toEqual({
+      professionals: [],
+    });
     rejects(
       validateServiceUpdate({}),
       'body must include at least one editable field (name, description, price, duration, professionals, active)',

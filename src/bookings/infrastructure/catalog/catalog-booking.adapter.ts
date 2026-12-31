@@ -15,6 +15,7 @@ import {
   CatalogProfessional,
 } from '../../application/ports/booking-catalog.port';
 import { BookingPlace } from '../../domain/booking';
+import { InvalidBooking, MixedServices } from '../../domain/booking.errors';
 import { SelectedServices } from '../../domain/booking.rules';
 
 /** The message the API has always sent for a location that does not exist. */
@@ -61,6 +62,7 @@ export class CatalogBookingAdapter implements BookingCatalog {
     try {
       const selection = await this.catalog.resolveServices(serviceIds);
       return ok({
+        mode: selection.mode,
         services: selection.services.map((service) => ({
           id: service.id,
           name: service.name,
@@ -77,10 +79,9 @@ export class CatalogBookingAdapter implements BookingCatalog {
     } catch (error) {
       if (error instanceof ServiceSelectionError) {
         return err(
-          new DomainError(
-            'validation',
-            `Error de validación: ${error.message}`,
-          ),
+          error.failure === 'mixed'
+            ? new MixedServices(error.message)
+            : new InvalidBooking(error.message),
         );
       }
       throw error;

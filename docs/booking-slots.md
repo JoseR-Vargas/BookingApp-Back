@@ -49,6 +49,25 @@ The index is per **professional**, not per location: a professional who rotates 
 locations cannot be booked at two of them at the same time, and an availability lookup for one
 location hides the hours the professional already has booked at another.
 
+## Services without professional (spec 52)
+
+- A service with `professionals: []` is booked against its **location**, one booking at a time. The
+  mode is decided by the stored list: a service whose professionals are all inactive still needs one.
+  `GET /api/catalog` says which is which with `mode: 'professional' | 'location'` in each service.
+- `GET /api/availability` adds `mode`. In `location` mode `professionals` is `[]` and the free starts
+  come in `times: [{ time, professionals: [] }]`.
+- Only the bookings without professional of that location block it; the ones with professional do not,
+  and the other way around.
+- Services of both kinds are never combined: `400` with `Este servicio se reserva aparte: no se
+combina con servicios con profesional.`
+- `POST /api/bookings` needs no `professional` for them, and the booking has `professional: null`.
+- A professional sent for them is a `400` (`el servicio se reserva sin profesional`), never dropped. An
+  edit that changes the services of a booking without naming a professional does drop the stored one.
+- Storage: the unique index is on `professional.id`, so the Mongo adapter stores
+  `professional.id = "location:<locationId>"` (`locationAgenda`) and the mapper reads it back as
+  `null`. Whoever reads the `bookings` collection without the mapper must skip those ids
+  (`isLocationAgenda`).
+
 ## Locations in availability and bookings
 
 - `GET /api/availability?date&serviceIds[&locationId]`: without `locationId` the default
@@ -59,7 +78,7 @@ location hides the hours the professional already has booked at another.
   the client). Without it the default location is used while a single location is active; with
   several: `400` `Error de validación: debes elegir un local`. Other errors:
   `Error de validación: <profesional> no trabaja en <local>`, `Error de validación: el local
-  seleccionado no existe` (unknown or inactive), and the usual "el horario ... no está
+seleccionado no existe` (unknown or inactive), and the usual "el horario ... no está
   disponible" when the time is not offered by THAT location's schedule. The booking stores
   `location: { id, name }`.
 - `POST /api/bookings/availability` accepts an optional `locationId` (default: the default
@@ -69,7 +88,7 @@ location hides the hours the professional already has booked at another.
   location stored in the booking and cannot change it (a `location` in the body is ignored). A
   booking without `location` is validated against the default location and is not rewritten.
   Rescheduling a booking whose location was deactivated is refused with `el local seleccionado no
-  existe`; changing only its status still works.
+existe`; changing only its status still works.
 
 ## Deploy: migrate existing bookings
 

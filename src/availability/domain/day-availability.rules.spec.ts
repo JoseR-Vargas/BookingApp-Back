@@ -1,6 +1,10 @@
 import { SEED_SCHEDULE } from '../../catalog/domain/seed-schedule';
 import { WeeklySchedule } from '../../shared/domain/schedule/schedule';
-import { AvailabilityLocation, ServiceSelection } from './availability';
+import {
+  AvailabilityLocation,
+  ServiceSelection,
+  locationAgenda,
+} from './availability';
 import {
   checkDate,
   dayAvailability,
@@ -20,6 +24,7 @@ const location = (
 });
 
 const selection = (totalDuration = 30): ServiceSelection => ({
+  mode: 'professional',
   services: [{ id: 'corte', name: 'Corte', duration: totalDuration }],
   professionals: [
     { id: 'ana', name: 'Ana' },
@@ -73,6 +78,7 @@ describe('dayAvailability', () => {
     expect(Object.keys(result)).toEqual([
       'date',
       'closed',
+      'mode',
       'location',
       'services',
       'totalDuration',
@@ -148,5 +154,37 @@ describe('dayAvailability', () => {
       ['09:00'],
       ['09:00', '12:00'],
     ]);
+  });
+});
+
+describe('dayAvailability of services without professional (spec 52)', () => {
+  const result = dayAvailability({
+    date: MONDAY,
+    dayOfWeek: 1,
+    location: location(),
+    selection: {
+      mode: 'location',
+      services: [{ id: 'cancha', name: 'Cancha', duration: 60 }],
+      professionals: [],
+      totalDuration: 60,
+    },
+    occupied: [
+      { professionalId: locationAgenda('principal'), slots: ['10:00'] },
+      { professionalId: locationAgenda('centro'), slots: ['15:00'] },
+      { professionalId: 'ana', slots: ['12:00'] },
+    ],
+  });
+
+  it('answers the free starts of the location, without professionals', () => {
+    expect(result.mode).toBe('location');
+    expect(result.professionals).toEqual([]);
+    expect(result.times?.[0]).toEqual({ time: '09:00', professionals: [] });
+  });
+
+  it('only the bookings without professional of that location block', () => {
+    const times = result.times?.map(({ time }) => time);
+    expect(times).not.toContain('09:30');
+    expect(times).not.toContain('10:00');
+    expect(times).toEqual(expect.arrayContaining(['12:00', '15:00']));
   });
 });

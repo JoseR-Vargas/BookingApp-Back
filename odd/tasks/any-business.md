@@ -1,0 +1,32 @@
+# Bookings for any kind of business (SPEC 52, 53, 54)
+
+Objective: implement SPEC 52, 53 and 54 of `BookingApp_Front/specs/` in Back and Front, in that order.
+Branch: `spec-52-54-any-business` (both repos; Front is based on `docs/specs-52-54-any-business`). Delivery: `ask-on-risk`; push and PRs are the user's decision.
+Runner: Back `npx jest` + `npm run test:int` + `npx tsc --noEmit`; Front `npx vitest run` + `npm run e2e` (local Mongo on port 27018).
+
+## Specs
+
+The spec files are the source of truth; read each one whole (Scope, Data model, Implementation plan, Acceptance criteria).
+
+- S1: `BookingApp_Front/specs/52-services-without-professional.md`. Exact strings: "Sin profesionales: el cliente reserva directo el servicio", "Este servicio se reserva aparte: no se combina con servicios con profesional.", "Sin profesional", "Experiencia (opcional)".
+- S2: `BookingApp_Front/specs/53-editable-home-texts.md`. Exact strings: "Portada", "Restaurar texto original", "Portada guardada".
+- S3: `BookingApp_Front/specs/54-full-day-and-hour-grid-schedule.md`. Exact strings: "Todo el día", "Copiar a todos los días", "Abierto las 24 horas", "09:00–12:00 · 15:00–19:00".
+
+## Tasks
+
+- T1 [S1] Back: catalog, availability, bookings, messages — inline — done
+- T2 [S1] Front: services tab, selection, booking modal, panel, cards, e2e — inline — done
+- T3 [S2] Back: branding `homeTexts` — inline — in progress
+- T4 [S2] Front: home texts, "Portada" tab, e2e — inline — pending
+- T5 [S3] Back: `blocks` schedule variant — inline — pending
+- T6 [S3] Front: hour grid, public intervals, e2e — inline — pending
+- T7 [S1-S3] Independent verification (Risk item 1: persisted format; item 4: booking uniqueness) — delegated verifier — pending
+
+## Log
+
+- L1 (2026-12-31): "En esta rama habia subido la spec desde la 52 hasta la 54 si mal no recuerdo, un plan de implementacion a ejecutar, necesitaba aprobarlas para que empezaras a trabajar, permiteme aprobarlas para que empieces."
+- L2 (2026-12-31): the user chose "Aprobar las tres": local commits on work branches in both repos; push, PRs and merge stay with the user.
+- L3: SPEC 52 assumes `professionalKey` is the uniqueness key. It is only the `_id` of the embedded professional. The unique index is `{ tenantId, professional.id, date, slots }`. A stored `null` would clash across locations, so the Mongo adapter stores `professional.id = location:<locationId>` and the mapper reads it back as `professional: null`. No index changes.
+- L4: Baseline: jest 2830/2831 (`catalog.http.spec` "suffixes -2, -3" fails with ECONNRESET under load), test:int 359/362 (billing monthly limit, signup trial limit, seo without PUBLIC_APP_URL fail on the base), vitest 1727/1727. No Docker on this machine: throwaway mongod/mongosh/Chromium live in the opencode temp dir.
+- L5: T1/T2: the 11 jest failures after the change were response-shape expectations (`mode`) plus one real regression fixed (`POST /bookings/availability` without professional must stay 400 when the service needs one). RED was not observed separately: tests and code were written in the same batch. Bookings/availability/catalog jest green, bookings+platform int 83/83, e2e 52 4/4.
+- L6: The public catalog filters inactive professionals, so an empty list is ambiguous there: `GET /api/catalog` adds `mode` to each service.

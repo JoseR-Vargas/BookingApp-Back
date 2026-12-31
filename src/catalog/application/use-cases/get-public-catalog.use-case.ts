@@ -1,4 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
+import {
+  BookingMode,
+  bookingModeOf,
+} from '../../../shared/domain/booking-mode';
 import { Result, ok } from '../../../shared/domain/result';
 import {
   publicLocationIds,
@@ -21,7 +25,8 @@ export interface GetPublicCatalogCommand {
 
 export interface PublicCatalog {
   professionals: ProfessionalView[];
-  services: Service[];
+  /** `mode` tells a service without professionals from one whose professionals are all inactive. */
+  services: (Service & { mode: BookingMode })[];
 }
 
 /** The professionals and services of the public catalog: active ones only. */
@@ -52,6 +57,7 @@ export class GetPublicCatalogUseCase {
       })),
       services: services.map((service) => ({
         ...service,
+        mode: bookingModeOf(service),
         professionals: publicServiceProfessionals(service, activeIds),
       })),
     });

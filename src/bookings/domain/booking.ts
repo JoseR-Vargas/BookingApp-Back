@@ -46,7 +46,8 @@ export interface Booking {
   totalPrice: number;
   /** Sum of the service durations, in minutes. */
   totalDuration: number;
-  professional: { id: string; name: string };
+  /** Null for services without professional: the booking takes the agenda of its location (spec 52). */
+  professional: { id: string; name: string } | null;
   /** Absent on bookings made before locations existed: they belong to the default location. */
   location?: BookingPlace;
   date: string;

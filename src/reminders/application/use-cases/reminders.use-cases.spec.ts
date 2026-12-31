@@ -18,6 +18,17 @@ describe('SendDueReminders', () => {
     expect(r.email.sent[0].to).toBe('ana@example.com');
   });
 
+  it('names no professional for a booking without one (spec 52)', async () => {
+    const r = buildReminders();
+    await r.store({ professional: null });
+
+    await r.sendDue.execute();
+
+    expect(r.email.sent).toHaveLength(1);
+    expect(r.email.sent[0].body).toMatch(/a las 10:00\S*\. Si necesitas/);
+    expect(r.email.sent[0].body).not.toContain('profesional');
+  });
+
   it('sends it only once: the next round finds it already sent', async () => {
     const r = buildReminders();
     await r.store({

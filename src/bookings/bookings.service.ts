@@ -94,7 +94,7 @@ export class BookingsService {
   async checkAvailability(
     date: string,
     time: string,
-    professionalId: string,
+    professionalId: string | undefined,
     serviceIds: string[],
     locationId?: string,
   ): Promise<{ available: boolean }> {

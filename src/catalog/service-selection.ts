@@ -1,7 +1,9 @@
+import { BookingMode } from '../shared/domain/booking-mode';
 import { Professional, Service } from './catalog.config';
 
 /** A validated set of catalog services performed back-to-back. */
 export interface ServiceSelection {
+  mode: BookingMode;
   /** Services in the order the client picked them. */
   services: Service[];
   /** Professionals that offer every selected service. */
@@ -10,7 +12,12 @@ export interface ServiceSelection {
   totalDuration: number;
 }
 
-export type ServiceSelectionFailure = 'empty' | 'duplicate' | 'unknown';
+export type ServiceSelectionFailure =
+  | 'empty'
+  | 'duplicate'
+  | 'unknown'
+  /** Services with and without professional together (spec 52). */
+  | 'mixed';
 
 const FAILURE_MESSAGES: Record<
   ServiceSelectionFailure,
@@ -19,6 +26,8 @@ const FAILURE_MESSAGES: Record<
   empty: () => 'debes seleccionar al menos un servicio',
   duplicate: (serviceId) => `el servicio ${serviceId} está repetido`,
   unknown: (serviceId) => `el servicio ${serviceId} no existe`,
+  mixed: () =>
+    'Este servicio se reserva aparte: no se combina con servicios con profesional.',
 };
 
 /** A service id list that cannot be turned into a ServiceSelection. */

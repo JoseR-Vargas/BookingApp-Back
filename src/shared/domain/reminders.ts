@@ -31,6 +31,10 @@ export const DEFAULT_REMINDER_HOURS_BEFORE: readonly number[] = [24, 3];
 export const DEFAULT_REMINDER_TEMPLATE =
   'Hola {cliente}, te recordamos tu cita en {negocio}: {fecha} a las {hora} con {profesional}. Si necesitas cancelar, entra aquí: {cancelar}';
 
+/** The same text for a booking without professional (spec 52). */
+export const REMINDER_TEMPLATE_WITHOUT_PROFESSIONAL =
+  DEFAULT_REMINDER_TEMPLATE.replace(' con {profesional}', '');
+
 /** The settings of a business that never saved any. */
 export const DEFAULT_REMINDER_SETTINGS: ReminderSettings = {
   enabled: true,

@@ -64,7 +64,7 @@ describe('ServicesAdminController', () => {
     [{ ...body, price: -1 }],
     [{ ...body, duration: 4 }],
     [{ ...body, duration: 481 }],
-    [{ ...body, professionals: [] }],
+    [{ ...body, professionals: 'alex' }],
   ])('answers a 400 for %j', async (invalid) => {
     await expect(controller.create(invalid)).rejects.toBeInstanceOf(
       DomainError,

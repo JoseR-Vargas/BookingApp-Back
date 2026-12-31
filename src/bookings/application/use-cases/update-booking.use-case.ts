@@ -42,12 +42,19 @@ export class UpdateBookingUseCase {
         : await this.catalog.getLocation();
       if (!place.ok) return place;
 
+      // Other services, and nobody named for them: the stored professional
+      // stays only if the new services take one.
+      const services = plan.inheritsProfessional
+        ? await this.catalog.resolveServices(target.serviceIds)
+        : null;
+      const drops = services?.ok && services.value.mode === 'location';
+
       const resolved = await resolveSchedule(
         this.catalog,
         this.reader,
         {
           serviceIds: target.serviceIds,
-          professionalId: target.professionalId ?? '',
+          professionalId: drops ? undefined : target.professionalId,
           date: target.date,
           time: target.time,
           location: place.value,
@@ -55,10 +62,12 @@ export class UpdateBookingUseCase {
         id,
       );
       if (!resolved.ok) return resolved;
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { location: _unchanged, ...derived } = resolved.value;
+      const { location, ...derived } = resolved.value;
       Object.assign(changes, derived);
-      professionalName = resolved.value.professional.name;
+      // The agenda of a booking without professional is its location: the
+      // store needs to know which one, even for a booking made before them.
+      if (!derived.professional) changes.location = location;
+      professionalName = derived.professional?.name;
     }
 
     return this.writer.update(

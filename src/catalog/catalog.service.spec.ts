@@ -127,6 +127,24 @@ describe('CatalogService', () => {
         duration: 90,
         professionals: ['alex-garcia', 'maria-lopez'],
         icon: 'fas fa-gem',
+        mode: 'professional',
+      });
+    });
+
+    it('tells a service without professionals from one whose professionals are inactive', async () => {
+      const [first, second] = fake.serviceModel.docs;
+      first.professionals = [];
+      second.professionals = ['ghost'];
+
+      const { services } = await service.getCatalog();
+
+      expect(services.find(({ id }) => id === first.id)).toMatchObject({
+        professionals: [],
+        mode: 'location',
+      });
+      expect(services.find(({ id }) => id === second.id)).toMatchObject({
+        professionals: [],
+        mode: 'professional',
       });
     });
 

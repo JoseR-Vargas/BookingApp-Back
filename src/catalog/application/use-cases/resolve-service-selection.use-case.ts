@@ -5,6 +5,7 @@ import {
   SelectionLocation,
   ServiceSelection,
   buildServiceSelection,
+  checkCombinable,
   checkServiceIds,
   pickServices,
 } from '../../domain/service-selection.rules';
@@ -24,7 +25,8 @@ export interface ResolveServiceSelectionCommand {
 
 /**
  * Resolves service ids into a validated selection. Err(ServiceSelectionFailedError)
- * for an empty list, a duplicated id or an unknown (or inactive) id.
+ * for an empty list, a duplicated id, an unknown (or inactive) id or a
+ * mix of services with and without professional.
  */
 @Injectable()
 export class ResolveServiceSelectionUseCase {
@@ -45,6 +47,8 @@ export class ResolveServiceSelectionUseCase {
       await this.services.findActiveByIds(ids.value),
     );
     if (!picked.ok) return picked;
+    const combinable = checkCombinable(picked.value);
+    if (!combinable.ok) return combinable;
 
     const active = await this.professionals.list('active');
     let location: SelectionLocation | undefined;

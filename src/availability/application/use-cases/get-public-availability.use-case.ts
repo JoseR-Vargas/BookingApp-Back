@@ -61,6 +61,7 @@ export class GetPublicAvailabilityUseCase {
         enabled: true,
         services: [],
         serviceId: null,
+        mode: 'professional',
         locationId: location.value.id,
         locations: activeLocations,
         days: [],
@@ -84,6 +85,9 @@ export class GetPublicAvailabilityUseCase {
       enabled: true,
       services: published,
       serviceId,
+      mode: days.some((day) => day.ok && day.value.mode === 'location')
+        ? 'location'
+        : 'professional',
       locationId: location.value.id,
       locations: activeLocations,
       days: days.flatMap((day) =>

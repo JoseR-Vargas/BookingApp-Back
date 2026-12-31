@@ -1,6 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { Result, ok } from '../../../shared/domain/result';
-import { LocatedAvailability } from '../../domain/availability';
+import { LocatedAvailability, locationAgenda } from '../../domain/availability';
 import {
   checkDate,
   dayAvailability,
@@ -75,7 +75,9 @@ export class GetAvailabilityUseCase {
       ? []
       : await this.occupiedSlots.findOccupied(
           command.date,
-          selection.value.professionals.map(({ id }) => id),
+          selection.value.mode === 'location'
+            ? [locationAgenda(location.value.id)]
+            : selection.value.professionals.map(({ id }) => id),
         );
     return ok(
       dayAvailability({

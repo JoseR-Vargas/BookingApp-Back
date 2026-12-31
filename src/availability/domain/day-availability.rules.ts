@@ -14,6 +14,7 @@ import {
   LocatedAvailability,
   OccupiedBooking,
   ServiceSelection,
+  locationAgenda,
 } from './availability';
 import { InvalidDate } from './availability.errors';
 import { freeStartTimes, occupiedSlots } from './occupancy.rules';
@@ -45,7 +46,8 @@ export interface DayAvailabilityInput {
 /**
  * Free start times of a day, per professional offering ALL the services, for
  * the back-to-back block of the services. Occupancy is per professional, so a
- * booking at another location blocks the same hours here.
+ * booking at another location blocks the same hours here. Services without
+ * professional use the agenda of the location instead (spec 52).
  */
 export function dayAvailability(
   input: DayAvailabilityInput,
@@ -56,10 +58,18 @@ export function dayAvailability(
   const interval = schedule.slotIntervalMinutes;
   const required = slotsRequired(selection.totalDuration, interval);
   const offered = new Set(offeredStarts(dayOfWeek, schedule));
+  const freeIn = (agendaId: string): string[] =>
+    freeStartTimes(
+      daySlots,
+      occupiedSlots(occupied.filter((b) => b.professionalId === agendaId)),
+      required,
+      interval,
+    ).filter((time) => offered.has(time));
 
   return {
     date,
     closed: daySlots.length === 0,
+    mode: selection.mode,
     location: { id: location.id, name: location.name },
     services: selection.services.map(({ id, name, duration }) => ({
       id,
@@ -70,14 +80,13 @@ export function dayAvailability(
     professionals: selection.professionals.map((professional) => ({
       id: professional.id,
       name: professional.name,
-      slots: freeStartTimes(
-        daySlots,
-        occupiedSlots(
-          occupied.filter((b) => b.professionalId === professional.id),
-        ),
-        required,
-        interval,
-      ).filter((time) => offered.has(time)),
+      slots: freeIn(professional.id),
     })),
+    ...(selection.mode === 'location' && {
+      times: freeIn(locationAgenda(location.id)).map((time) => ({
+        time,
+        professionals: [],
+      })),
+    }),
   };
 }

@@ -1,3 +1,4 @@
+import { locationAgenda } from '../../../availability/domain/availability';
 import { DomainError } from '../../../shared/domain/domain-error';
 import { ReminderRecord } from '../../../shared/domain/reminders';
 import { Booking, NewBooking } from '../../domain/booking';
@@ -245,6 +246,83 @@ export function describeBookingRepositoryContract(
 
         expect(result).toEqual({ ok: false, error: taken });
         expect((await reader.findById(first.id))?.status).toBe('cancelled');
+      });
+    });
+
+    describe('bookings without professional (spec 52)', () => {
+      const alone = (over: Partial<NewBooking> = {}) =>
+        store({ professional: null, ...over });
+
+      it('stores and reads back a null professional', async () => {
+        const created = await alone();
+
+        expect(created.professional).toBeNull();
+        await expect(reader.findById(created.id)).resolves.toEqual(created);
+        await expect(reader.findAll()).resolves.toEqual([created]);
+      });
+
+      it('refuses an overlapping one at the same location, not at another one', async () => {
+        await alone();
+
+        await expect(
+          writer.create(
+            newBooking({ professional: null, slots: ['10:30'], time: '10:30' }),
+            nextHash(),
+            taken,
+          ),
+        ).resolves.toEqual({ ok: false, error: taken });
+        await expect(
+          alone({ location: { id: 'centro', name: 'Centro' } }),
+        ).resolves.toMatchObject({ professional: null });
+      });
+
+      it('of two simultaneous ones only one is stored', async () => {
+        const outcomes = await Promise.all(
+          [1, 2].map(() =>
+            writer.create(
+              newBooking({ professional: null }),
+              nextHash(),
+              taken,
+            ),
+          ),
+        );
+        expect(outcomes.filter(({ ok }) => ok)).toHaveLength(1);
+      });
+
+      it('does not block a professional nor is blocked by one', async () => {
+        await store();
+        await alone();
+        await expect(reader.findAll()).resolves.toHaveLength(2);
+      });
+
+      it('answers its slots under the agenda of the location', async () => {
+        await alone();
+        await store({ slots: ['12:00'], time: '12:00' });
+
+        const found = await reader.findOccupiedSlots(
+          DAY,
+          locationAgenda('principal'),
+        );
+        expect(found.flatMap(({ slots }) => slots)).toEqual(['10:00', '10:30']);
+      });
+
+      it('an update moves a booking between a professional and the location', async () => {
+        const created = await store();
+        const alone_ = await writer.update(
+          created.id,
+          { professional: null, location: created.location },
+          taken,
+        );
+        expect(alone_.ok && alone_.value?.professional).toBeNull();
+        const back = await writer.update(
+          created.id,
+          { professional: { id: 'ana', name: 'Ana' } },
+          taken,
+        );
+        expect(back.ok && back.value?.professional).toEqual({
+          id: 'ana',
+          name: 'Ana',
+        });
       });
     });
 

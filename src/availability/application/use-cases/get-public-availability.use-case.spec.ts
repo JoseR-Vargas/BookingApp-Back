@@ -19,6 +19,7 @@ const day = (
 ): Availability => ({
   date,
   closed,
+  mode: 'professional',
   services: [],
   totalDuration: 30,
   professionals,
@@ -260,6 +261,7 @@ describe('GetPublicAvailabilityUseCase', () => {
       enabled: true,
       services: [],
       serviceId: null,
+      mode: 'professional',
       locationId: 'principal',
       locations: [{ id: 'principal', name: 'Principal' }],
       days: [],
@@ -430,6 +432,7 @@ describe('GetPublicAvailabilityUseCase by location', () => {
       enabled: true,
       services: [],
       serviceId: null,
+      mode: 'professional',
       locationId: 'principal',
       locations: [
         { id: 'principal', name: 'Principal' },

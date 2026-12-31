@@ -5,6 +5,7 @@ import { Professional } from './professional';
 import { Service } from './service';
 import {
   buildServiceSelection,
+  checkCombinable,
   checkServiceIds,
   pickServices,
 } from './service-selection.rules';
@@ -130,4 +131,37 @@ describe('buildServiceSelection', () => {
       }).professionals.map((p) => p.id),
     ).toEqual(['luis']);
   });
+});
+
+describe('services without professional (spec 52)', () => {
+  const alone = svc('cancha', 100, 60, []);
+  const withPro = svc('corte', 100, 30, ['ana']);
+
+  it('a selection without professionals is booked against the location', () => {
+    const selection = buildServiceSelection([alone], [pro('ana')]);
+    expect(selection.mode).toBe('location');
+    expect(selection.professionals).toEqual([]);
+  });
+
+  it('a service whose professionals are all inactive still needs one', () => {
+    expect(buildServiceSelection([withPro], []).mode).toBe('professional');
+  });
+
+  it('combines services of the same kind', () => {
+    expect(checkCombinable([alone, svc('sala', 1, 30, [])]).ok).toBe(true);
+    expect(checkCombinable([withPro, svc('tinte', 1, 30, ['luis'])]).ok).toBe(
+      true,
+    );
+  });
+
+  it.each([[[alone, withPro]], [[withPro, alone]]])(
+    'refuses to combine both kinds',
+    (services) => {
+      const error = failureOf(checkCombinable(services));
+      expect(error.failure).toBe('mixed');
+      expect(error.message).toBe(
+        'Este servicio se reserva aparte: no se combina con servicios con profesional.',
+      );
+    },
+  );
 });

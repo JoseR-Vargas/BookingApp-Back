@@ -1,5 +1,14 @@
 import { Booking as BookingRecord } from './booking.entity';
-import { Booking, NewBooking } from '../../../domain/booking';
+import {
+  isLocationAgenda,
+  locationAgenda,
+} from '../../../../availability/domain/availability';
+import {
+  Booking,
+  BookingChanges,
+  BookingPlace,
+  NewBooking,
+} from '../../../domain/booking';
 
 type Plain = Record<string, any>;
 
@@ -25,15 +34,19 @@ export function toDomain(record: BookingRecord | Plain): Booking {
   const plain = plainOf(record);
   const { _id: clientKey, ...client } = plain.client ?? {};
   const { _id: professionalKey, ...professional } = plain.professional ?? {};
+  const isAlone = isLocationAgenda(professional.id);
   return {
     id: String(plain._id),
     client: plain.client ? (client as Booking['client']) : plain.client,
     services: plain.services,
     totalPrice: plain.totalPrice,
     totalDuration: plain.totalDuration,
-    professional: plain.professional
-      ? (professional as Booking['professional'])
-      : plain.professional,
+    professional:
+      plain.professional && !isAlone
+        ? (professional as Booking['professional'])
+        : isAlone
+          ? null
+          : plain.professional,
     location: plain.location,
     date: plain.date,
     time: plain.time,
@@ -46,9 +59,39 @@ export function toDomain(record: BookingRecord | Plain): Booking {
     storage: {
       version: plain.__v,
       clientKey: keyOf(clientKey),
-      professionalKey: keyOf(professionalKey),
+      professionalKey: isAlone ? undefined : keyOf(professionalKey),
     },
   };
+}
+
+/**
+ * The unique index is on `professional.id`, so a booking without professional
+ * stores the agenda of its location there (spec 52): the store refuses two at
+ * the same time in a location, and `toDomain` reads it back as null.
+ */
+function toStoredProfessional(
+  professional: Booking['professional'],
+  location: BookingPlace | undefined,
+): Booking['professional'] {
+  if (professional) return professional;
+  if (!location) {
+    throw new Error('A booking without professional needs its location');
+  }
+  const agenda = locationAgenda(location.id);
+  return { id: agenda, name: agenda };
+}
+
+/** The changes of an update, as they are stored. */
+export function toStoredChanges(changes: BookingChanges): BookingChanges {
+  return changes.professional === null
+    ? {
+        ...changes,
+        professional: toStoredProfessional(
+          null,
+          changes.location as BookingPlace | undefined,
+        ),
+      }
+    : changes;
 }
 
 /** The document to store for a new booking, with the hash of its cancel token. */
@@ -61,7 +104,7 @@ export function toRecord(booking: NewBooking, cancelTokenHash: string): Plain {
     services: booking.services,
     totalPrice: booking.totalPrice,
     totalDuration: booking.totalDuration,
-    professional: booking.professional,
+    professional: toStoredProfessional(booking.professional, booking.location),
     location: booking.location,
     slots: booking.slots,
     status: booking.status,

@@ -196,6 +196,10 @@ describe('ensureCancellable, foundByToken and the summary', () => {
       date: '2999-01-05',
       time: '10:00',
     });
+    expect(
+      toCancellationSummary({ ...booking, professional: null }, 'cancellable')
+        .professional,
+    ).toBeNull();
     const text = JSON.stringify(summary);
     for (const hidden of ['Juan', 'j@x.com', '555123', 'secret-id']) {
       expect(text).not.toContain(hidden);

@@ -1,6 +1,7 @@
 import { Result, err, ok } from '../../../shared/domain/result';
-import { BookedService, BookingPlace } from '../../domain/booking';
+import { BookedService, Booking, BookingPlace } from '../../domain/booking';
 import {
+  SelectedServices,
   checkBlocksFree,
   checkDate,
   checkProfessional,
@@ -8,13 +9,16 @@ import {
   resolveWindow,
   toBookedService,
 } from '../../domain/booking.rules';
+import { ProfessionalNotTaken } from '../../domain/booking.errors';
+import { locationAgenda } from '../../../availability/domain/availability';
 import { occupiedSlots } from '../../../availability/domain/occupancy.rules';
 import { BookingCatalog } from '../ports/booking-catalog.port';
 import { BookingReader } from '../ports/booking.reader';
 
 export interface ScheduleRequest {
   serviceIds: string[];
-  professionalId: string;
+  /** Refused by services without professional. */
+  professionalId?: string;
   date: string;
   time: string;
   /** The location the booking happens at, already resolved. */
@@ -26,9 +30,32 @@ export interface ResolvedSchedule {
   services: BookedService[];
   totalPrice: number;
   totalDuration: number;
-  professional: { id: string; name: string };
+  professional: Booking['professional'];
   location: BookingPlace;
   slots: string[];
+}
+
+/** Who performs the services: a professional that works at the location, or nobody (spec 52). */
+async function resolveProfessional(
+  catalog: BookingCatalog,
+  request: ScheduleRequest,
+  selection: SelectedServices,
+): Promise<Result<Booking['professional']>> {
+  if (selection.mode === 'location') {
+    return request.professionalId ? err(new ProfessionalNotTaken()) : ok(null);
+  }
+  const found = checkProfessional(
+    await catalog.findProfessional(request.professionalId ?? ''),
+    selection,
+  );
+  if (!found.ok) return found;
+  const { id, name } = found.value;
+  const works = checkWorksAtLocation(
+    await catalog.worksAtLocation(id, request.location.id),
+    name,
+    request.location,
+  );
+  return works.ok ? ok({ id, name }) : works;
 }
 
 /**
@@ -47,19 +74,9 @@ export async function resolveSchedule(
   const selection = await catalog.resolveServices(request.serviceIds);
   if (!selection.ok) return selection;
 
-  const found = checkProfessional(
-    await catalog.findProfessional(request.professionalId),
-    selection.value,
-  );
-  if (!found.ok) return found;
-  const professional = found.value;
-
-  const works = checkWorksAtLocation(
-    await catalog.worksAtLocation(professional.id, request.location.id),
-    professional.name,
-    request.location,
-  );
-  if (!works.ok) return works;
+  const assigned = await resolveProfessional(catalog, request, selection.value);
+  if (!assigned.ok) return assigned;
+  const professional = assigned.value;
 
   const validDate = checkDate(request.date);
   if (!validDate.ok) return validDate;
@@ -75,12 +92,16 @@ export async function resolveSchedule(
   if (!window.ok) return window;
 
   const occupied = occupiedSlots(
-    await bookings.findOccupiedSlots(request.date, professional.id, excludeId),
+    await bookings.findOccupiedSlots(
+      request.date,
+      professional?.id ?? locationAgenda(request.location.id),
+      excludeId,
+    ),
   );
   const free = checkBlocksFree(
     window.value,
     occupied,
-    professional.name,
+    professional?.name,
     request.date,
     request.time,
   );
@@ -90,7 +111,7 @@ export async function resolveSchedule(
     services: selection.value.services.map(toBookedService),
     totalPrice: selection.value.totalPrice,
     totalDuration: selection.value.totalDuration,
-    professional: { id: professional.id, name: professional.name },
+    professional,
     location: request.location,
     slots: window.value,
   });
