@@ -1,7 +1,7 @@
 # Bookings for any kind of business (SPEC 52, 53, 54)
 
 Objective: implement SPEC 52, 53 and 54 of `BookingApp_Front/specs/` in Back and Front, in that order.
-Branch: `spec-52-54-any-business` (both repos; Front is based on `docs/specs-52-54-any-business`). Delivery: `ask-on-risk`; push and PRs are the user's decision.
+Branch: `spec-52-54-any-business` (both repos; Front is based on `docs/specs-52-54-any-business`). Delivery: `ask-on-risk`; one PR per repo (`size:exception`), chosen by the user; merge is the user's decision, Back first.
 Runner: Back `npx jest` + `npm run test:int` + `npx tsc --noEmit`; Front `npx vitest run` + `npm run e2e` (local Mongo on port 27018).
 
 ## Specs
@@ -20,7 +20,7 @@ The spec files are the source of truth; read each one whole (Scope, Data model, 
 - T4 [S2] Front: home texts, "Portada" tab, e2e — inline — done
 - T5 [S3] Back: `blocks` schedule variant — inline — done
 - T6 [S3] Front: hour grid, public intervals, e2e — inline — done
-- T7 [S1-S3] Independent verification (Risk item 1: persisted format; item 4: booking uniqueness) — delegated verifier — in progress
+- T7 [S1-S3] Independent verification (Risk item 1: persisted format; item 4: booking uniqueness) — delegated verifier — done
 
 ## Log
 
@@ -34,3 +34,6 @@ The spec files are the source of truth; read each one whole (Scope, Data model, 
 - L8: T3/T4: RED observed on branding jest before the code. Branding+architecture jest 229/229, branding int 20/20, vitest green, e2e branding + home-texts 5/5. `reserveButton` also names the same action in the navbar and in the contact card, so the home never mixes two labels. The contact block (address, phone, hours) is still placeholder text and is outside SPEC 53.
 - L9: T5: RED observed (10 failing) before the code. Full jest 2900/2901 and test:int 367/369; the 3 failures are the ones of the baseline (L4). `GET /api/public-availability` days carry `hours` so the page never reads the stored variant; `/api/availability` did not change.
 - L10: T6: vitest 1756 green, build ok, full e2e 113/114 (`password-reset` first case failed in the full run only; it passes alone). The touch e2e found a real defect: the summary grew while dragging and moved the grid under the finger, so the grid now publishes once, on release. The checkbox of SPEC 06 reads "Elegir las horas de inicio de este día" to tell it from the grid.
+- L11: T7: independent verification found three blockers, all fixed: B1 the branding cache showed the home texts of one business in another (now tied to its slug, and entering a business without reload loads its brand); B2 the "Portada" tab could save over texts it had not loaded (no form until they load); B3 a professional sent for services without professional was dropped (now a 400). The long e2e runs stalled because the Mac went to sleep.
+- L12: recheck: B1, B2 and B3 fixed, no regression. Two related gaps closed too: the brand follows the route when navigating between businesses, and an unsaved "Portada" draft does not reach another one. Front vitest 1760 green, full e2e 114/114. The `password-reset` failure of L10 was a race of the test: it typed the email in the login page.
+- L13 (2026-12-31): "Si, hace la revision y luego cuando este ok, podes comitear pushear y abrir los PR"
