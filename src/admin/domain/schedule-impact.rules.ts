@@ -5,7 +5,7 @@
 import { WeeklySchedule } from '../../shared/domain/schedule/schedule';
 import {
   dayOfWeekFromIsoDate,
-  toMinutes,
+  isOpenAt,
 } from '../../shared/domain/schedule/schedule.rules';
 import { getBusinessNow } from '../../shared/domain/business-time';
 
@@ -38,7 +38,7 @@ export function currentBusinessDate(
 
 /**
  * Whether the booking's day is closed in `schedule` or any slot it occupies
- * falls outside the open window [open, close). Bookings without slots (legacy
+ * falls outside its open hours. Bookings without slots (legacy
  * data) are judged by their start time. Invalid dates are never counted.
  */
 export function isOutsideSchedule(
@@ -50,20 +50,6 @@ export function isOutsideSchedule(
     return false;
   }
   const day = schedule.weekly[dayOfWeek];
-  if (day.closed) {
-    return true;
-  }
-  const open = toMinutes(day.open);
-  const close = toMinutes(day.close);
   const times = booking.slots?.length ? booking.slots : [booking.time];
-  return times.some((time) => {
-    const start = toMinutes(time);
-    return (
-      start === null ||
-      open === null ||
-      close === null ||
-      start < open ||
-      start >= close
-    );
-  });
+  return times.some((time) => !isOpenAt(day, time));
 }

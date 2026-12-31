@@ -228,8 +228,18 @@ describe('GetPublicAvailabilityUseCase', () => {
     const result = await run();
 
     expect(result.days).toEqual([
-      { date: '2026-10-19', closed: true, times: [] },
-      { date: '2026-10-20', closed: false, times: [] },
+      {
+        date: '2026-10-19',
+        closed: true,
+        hours: [{ open: '09:00', close: '20:00' }],
+        times: [],
+      },
+      {
+        date: '2026-10-20',
+        closed: false,
+        hours: [{ open: '09:00', close: '20:00' }],
+        times: [],
+      },
     ]);
   });
 

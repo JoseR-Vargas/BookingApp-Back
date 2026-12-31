@@ -1,5 +1,8 @@
 import type { BookingMode } from '../../shared/domain/booking-mode';
-import type { WeeklySchedule } from '../../shared/domain/schedule/schedule';
+import type {
+  OpenHours,
+  WeeklySchedule,
+} from '../../shared/domain/schedule/schedule';
 
 /** A service as the availability answers show it. */
 export interface OfferedService {
@@ -94,6 +97,8 @@ export interface PublicSettings {
 export interface PublicAvailabilityDay {
   date: string;
   closed: boolean;
+  /** The stretches the location is open that day (spec 54); none when closed. */
+  hours: OpenHours[];
   times: AvailableTime[];
 }
 

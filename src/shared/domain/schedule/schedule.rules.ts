@@ -1,4 +1,10 @@
-import { DayOfWeek, WeeklySchedule } from './schedule';
+import {
+  DayOfWeek,
+  DaySchedule,
+  OpenHours,
+  OpenInterval,
+  WeeklySchedule,
+} from './schedule';
 
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const TIME = /^(\d{1,2}):(\d{2})$/;
@@ -41,31 +47,74 @@ function toTime(minutes: number): string {
   return `${String(hours).padStart(2, '0')}:${String(rest).padStart(2, '0')}`;
 }
 
-/** Bookable start times of a day: every interval from opening to closing. */
+/** What a block of `blocks` lasts. */
+const BLOCK_MINUTES = 30;
+
+/**
+ * The stretches a day is open, whatever variant it is stored in: the only
+ * reader of `open`, `close` and `blocks`. Blocks in a row are one stretch.
+ * Hours that cannot be read give none.
+ */
+export function intervalsOf(day: DaySchedule): OpenInterval[] {
+  if (day.closed) {
+    return [];
+  }
+  if (!('blocks' in day)) {
+    const start = toMinutes(day.open);
+    const end = toMinutes(day.close);
+    return start === null || end === null || start >= end
+      ? []
+      : [{ start, end }];
+  }
+  const intervals: OpenInterval[] = [];
+  for (const block of day.blocks) {
+    const start = toMinutes(block);
+    if (start === null) continue;
+    const last = intervals[intervals.length - 1];
+    if (last?.end === start) last.end += BLOCK_MINUTES;
+    else intervals.push({ start, end: start + BLOCK_MINUTES });
+  }
+  return intervals;
+}
+
+/** The stretches of a day, to show. */
+export const openHours = (day: DaySchedule): OpenHours[] =>
+  intervalsOf(day).map(({ start, end }) => ({
+    open: toTime(start),
+    close: toTime(end),
+  }));
+
+/** Whether the day is open at that time (its closing time is not). */
+export function isOpenAt(day: DaySchedule, time: string): boolean {
+  const minutes = toMinutes(time);
+  return (
+    minutes !== null &&
+    intervalsOf(day).some(({ start, end }) => minutes >= start && minutes < end)
+  );
+}
+
+/** The slots of each stretch, every `stepMinutes` from its beginning. */
+const slotsEvery = (day: DaySchedule, stepMinutes: number): string[] =>
+  intervalsOf(day).flatMap(({ start, end }) => {
+    const slots: string[] = [];
+    for (let slot = start; slot < end; slot += stepMinutes) {
+      slots.push(toTime(slot));
+    }
+    return slots;
+  });
+
+/** The slots of a day that a booking may occupy. */
 export function buildDaySlots(
   dayOfWeek: DayOfWeek,
   schedule: WeeklySchedule,
 ): string[] {
-  const day = schedule.weekly[dayOfWeek];
-  if (day.closed) {
-    return [];
-  }
-  const open = toMinutes(day.open);
-  const close = toMinutes(day.close);
-  if (open === null || close === null) {
-    return [];
-  }
-  const slots: string[] = [];
-  for (let start = open; start < close; start += schedule.slotIntervalMinutes) {
-    slots.push(toTime(start));
-  }
-  return slots;
+  return slotsEvery(schedule.weekly[dayOfWeek], schedule.slotIntervalMinutes);
 }
 
 /**
  * Single source of the start times offered to the public on a day: the day's
- * own `starts` list when the admin set one, otherwise the grid slots whose
- * offset from opening is a multiple of `startIntervalMinutes`.
+ * own `starts` list when the admin set one, otherwise the grid slots every
+ * `startIntervalMinutes` from the beginning of each stretch.
  * Occupancy stays on the 30-minute grid; this only chooses which starts exist.
  */
 export function offeredStarts(
@@ -73,22 +122,11 @@ export function offeredStarts(
   schedule: WeeklySchedule,
 ): string[] {
   const day = schedule.weekly[dayOfWeek];
-  if (day.closed) {
-    return [];
-  }
-  const open = toMinutes(day.open);
-  if (open === null) {
-    return [];
-  }
-  if (day.starts) {
-    const grid = new Set(buildDaySlots(dayOfWeek, schedule));
-    return day.starts.filter((time) => grid.has(time));
-  }
-  return buildDaySlots(dayOfWeek, schedule).filter(
-    (slot) =>
-      ((toMinutes(slot) as number) - open) % schedule.startIntervalMinutes ===
-      0,
-  );
+  const grid = new Set(buildDaySlots(dayOfWeek, schedule));
+  const starts =
+    (day.closed ? undefined : day.starts) ??
+    slotsEvery(day, schedule.startIntervalMinutes);
+  return starts.filter((time) => grid.has(time));
 }
 
 /** Consecutive slots a duration occupies; invalid durations count as one. */

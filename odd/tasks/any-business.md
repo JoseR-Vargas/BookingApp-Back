@@ -18,8 +18,8 @@ The spec files are the source of truth; read each one whole (Scope, Data model, 
 - T2 [S1] Front: services tab, selection, booking modal, panel, cards, e2e — inline — done
 - T3 [S2] Back: branding `homeTexts` — inline — done
 - T4 [S2] Front: home texts, "Portada" tab, e2e — inline — done
-- T5 [S3] Back: `blocks` schedule variant — inline — in progress
-- T6 [S3] Front: hour grid, public intervals, e2e — inline — pending
+- T5 [S3] Back: `blocks` schedule variant — inline — done
+- T6 [S3] Front: hour grid, public intervals, e2e — inline — in progress
 - T7 [S1-S3] Independent verification (Risk item 1: persisted format; item 4: booking uniqueness) — delegated verifier — pending
 
 ## Log
@@ -32,3 +32,4 @@ The spec files are the source of truth; read each one whole (Scope, Data model, 
 - L6: The public catalog filters inactive professionals, so an empty list is ambiguous there: `GET /api/catalog` adds `mode` to each service.
 - L7: Docker is available since the user installed it: `booking-e2e-mongo` (mongo:latest) runs on port 27018 and replaces the throwaway mongod.
 - L8: T3/T4: RED observed on branding jest before the code. Branding+architecture jest 229/229, branding int 20/20, vitest green, e2e branding + home-texts 5/5. `reserveButton` also names the same action in the navbar and in the contact card, so the home never mixes two labels. The contact block (address, phone, hours) is still placeholder text and is outside SPEC 53.
+- L9: T5: RED observed (10 failing) before the code. Full jest 2900/2901 and test:int 367/369; the 3 failures are the ones of the baseline (L4). `GET /api/public-availability` days carry `hours` so the page never reads the stored variant; `/api/availability` did not change.

@@ -108,6 +108,10 @@ describe('pickLocation', () => {
 });
 
 describe('publicDay', () => {
+  const HOURS = [
+    { open: '09:00', close: '12:00' },
+    { open: '15:00', close: '19:00' },
+  ];
   const day = {
     date: '2026-10-19',
     closed: false,
@@ -118,9 +122,10 @@ describe('publicDay', () => {
   };
 
   it('merges the professionals free at each time, sorted by time', () => {
-    expect(publicDay(day, '2026-10-18', null)).toEqual({
+    expect(publicDay(day, HOURS, '2026-10-18', null)).toEqual({
       date: '2026-10-19',
       closed: false,
+      hours: HOURS,
       times: [
         {
           time: '09:00',
@@ -137,22 +142,23 @@ describe('publicDay', () => {
   });
 
   it('drops the times of today that are not after the current time', () => {
-    const today = publicDay(day, '2026-10-19', '12:00');
+    const today = publicDay(day, HOURS, '2026-10-19', '12:00');
     expect(today.times.map((t) => t.time)).toEqual(['12:30']);
   });
 
   it('does not filter other days, nor today without a business time', () => {
-    expect(publicDay(day, '2026-10-18', '23:00').times).toHaveLength(4);
-    expect(publicDay(day, '2026-10-19', null).times).toHaveLength(4);
+    expect(publicDay(day, HOURS, '2026-10-18', '23:00').times).toHaveLength(4);
+    expect(publicDay(day, HOURS, '2026-10-19', null).times).toHaveLength(4);
   });
 
   it('keeps a closed day with no times', () => {
     expect(
       publicDay(
         { date: '2026-10-18', closed: true, professionals: [] },
+        [],
         '2026-10-19',
         null,
       ),
-    ).toEqual({ date: '2026-10-18', closed: true, times: [] });
+    ).toEqual({ date: '2026-10-18', closed: true, hours: [], times: [] });
   });
 });

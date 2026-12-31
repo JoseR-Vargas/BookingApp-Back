@@ -1,4 +1,5 @@
 import { Result, err, ok } from '../../shared/domain/result';
+import type { OpenHours } from '../../shared/domain/schedule/schedule';
 import {
   Availability,
   LocationSummary,
@@ -73,6 +74,7 @@ export function publicDay(
     Availability,
     'date' | 'closed' | 'professionals' | 'times'
   >,
+  hours: OpenHours[],
   today: string,
   nowTime: string | null,
 ): PublicAvailabilityDay {
@@ -83,6 +85,7 @@ export function publicDay(
     return {
       date,
       closed,
+      hours,
       times: availability.times.filter(({ time }) => !isPast(time)),
     };
   }
@@ -98,6 +101,7 @@ export function publicDay(
   return {
     date,
     closed,
+    hours,
     times: [...byTime.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([time, professionals]) => ({ time, professionals })),

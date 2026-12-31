@@ -49,6 +49,28 @@ The index is per **professional**, not per location: a professional who rotates 
 locations cannot be booked at two of them at the same time, and an availability lookup for one
 location hides the hours the professional already has booked at another.
 
+## Hours of a day: open/close or blocks (spec 54)
+
+A day of `weekly` is one of:
+
+| Stored                                    | Means                                                              |
+| ----------------------------------------- | ------------------------------------------------------------------ |
+| `{ closed: true }`                        | Closed                                                             |
+| `{ closed: false, open, close, starts? }` | One stretch. `close` is at most `23:30`. Days saved before spec 54 |
+| `{ closed: false, blocks, starts? }`      | The 30-minute blocks attended, `00:00` to `23:30`, gaps allowed    |
+
+- Both open variants are accepted by `PUT /api/admin/schedule` and
+  `PUT /api/admin/locations/:id/schedule`; a day with `blocks` ignores `open` and `close`. The panel
+  writes blocks; nothing is migrated.
+- `blocks` off the grid, repeated or empty is a `400`. A full day is the 48 blocks; there is no flag.
+- `intervalsOf(day)` turns any variant into stretches `[start, end)` in minutes (0 to 1440) and is the
+  only reader of `open`, `close` and `blocks`. Blocks in a row are one stretch.
+- A booking fits only if its whole duration is inside one stretch: it never crosses a gap or midnight.
+- `startIntervalMinutes` counts from the beginning of **each** stretch. `starts` must be inside them.
+
+Example: with blocks from 09:00 to 11:30 and from 15:00 to 18:30, a 30-minute service is offered
+`11:30` and `15:00` but not `12:00`; a 60-minute one is not offered `11:30`.
+
 ## Services without professional (spec 52)
 
 - A service with `professionals: []` is booked against its **location**, one booking at a time. The

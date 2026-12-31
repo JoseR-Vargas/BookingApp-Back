@@ -1,8 +1,11 @@
-import { WeeklySchedule } from './schedule';
+import { DaySchedule, WeeklySchedule } from './schedule';
 import {
   buildDaySlots,
   dayOfWeekFromIsoDate,
+  intervalsOf,
+  isOpenAt,
   offeredStarts,
+  openHours,
   slotsRequired,
   toMinutes,
 } from './schedule.rules';
@@ -192,6 +195,81 @@ describe('shared schedule rules', () => {
         1: { closed: false as const, open: 'abc', close: '13:00' },
       };
       expect(offeredStarts(1, withInterval(60, weekly))).toEqual([]);
+    });
+  });
+
+  describe('days of blocks (spec 54)', () => {
+    const SPLIT: DaySchedule = {
+      closed: false,
+      blocks: [...halfHours(9, 12), ...halfHours(15, 19)],
+    };
+    const FULL: DaySchedule = { closed: false, blocks: halfHours(0, 24) };
+    const on = (day: DaySchedule, startIntervalMinutes = 30) => ({
+      ...SEED,
+      startIntervalMinutes,
+      weekly: { ...SEED.weekly, 1: day },
+    });
+
+    it('intervalsOf reads the three variants as [start, end) minutes', () => {
+      expect(intervalsOf({ closed: true })).toEqual([]);
+      expect(intervalsOf(WEEKDAY)).toEqual([{ start: 540, end: 1200 }]);
+      expect(intervalsOf(SPLIT)).toEqual([
+        { start: 540, end: 720 },
+        { start: 900, end: 1140 },
+      ]);
+      expect(intervalsOf(FULL)).toEqual([{ start: 0, end: 1440 }]);
+    });
+
+    it('intervalsOf is empty for hours that cannot be read', () => {
+      expect(
+        intervalsOf({ closed: false, open: 'abc', close: '12:00' }),
+      ).toEqual([]);
+      expect(
+        intervalsOf({ closed: false, open: '12:00', close: '10:00' }),
+      ).toEqual([]);
+    });
+
+    it('openHours writes the end of the day as 24:00', () => {
+      expect(openHours(SPLIT)).toEqual([
+        { open: '09:00', close: '12:00' },
+        { open: '15:00', close: '19:00' },
+      ]);
+      expect(openHours(FULL)).toEqual([{ open: '00:00', close: '24:00' }]);
+    });
+
+    it('isOpenAt leaves the gap and the end out', () => {
+      const at = (time: string) => isOpenAt(SPLIT, time);
+      expect(['09:00', '11:30', '15:00', '18:30'].every(at)).toBe(true);
+      expect(['08:30', '12:00', '14:30', '19:00', 'abc'].some(at)).toBe(false);
+    });
+
+    it('buildDaySlots lists the blocks; a full day has the 48', () => {
+      expect(buildDaySlots(1, on(SPLIT))).toEqual([
+        ...halfHours(9, 12),
+        ...halfHours(15, 19),
+      ]);
+      expect(buildDaySlots(1, on(FULL))).toEqual(halfHours(0, 24));
+    });
+
+    it('offeredStarts counts the interval from the beginning of each stretch', () => {
+      const day: DaySchedule = {
+        closed: false,
+        blocks: ['09:00', '09:30', '10:00', '15:30', '16:00', '16:30'],
+      };
+      expect(offeredStarts(1, on(day, 60))).toEqual([
+        '09:00',
+        '10:00',
+        '15:30',
+        '16:30',
+      ]);
+    });
+
+    it('the listed starts win over the interval, inside the blocks only', () => {
+      const day: DaySchedule = {
+        ...SPLIT,
+        starts: ['09:30', '13:00', '16:00'],
+      };
+      expect(offeredStarts(1, on(day, 180))).toEqual(['09:30', '16:00']);
     });
   });
 });

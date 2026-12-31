@@ -1,6 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Result, ok } from '../../../shared/domain/result';
+import { OpenHours } from '../../../shared/domain/schedule/schedule';
+import { openHours } from '../../../shared/domain/schedule/schedule.rules';
 import { PublicAvailability } from '../../domain/availability';
+import { checkDate } from '../../domain/day-availability.rules';
 import {
   pickLocation,
   pickService,
@@ -68,6 +71,14 @@ export class GetPublicAvailabilityUseCase {
       });
     }
 
+    const scheduled = await this.catalog.getLocation(location.value.id);
+    if (!scheduled.ok) return scheduled;
+    const { weekly } = scheduled.value.schedule;
+    const hoursOn = (date: string): OpenHours[] => {
+      const dayOfWeek = checkDate(date);
+      return dayOfWeek.ok ? openHours(weekly[dayOfWeek.value]) : [];
+    };
+
     const { today, time } = this.clock.now();
     const days = await Promise.all(
       publicDates(today, settings.days).map((date) =>
@@ -91,7 +102,9 @@ export class GetPublicAvailabilityUseCase {
       locationId: location.value.id,
       locations: activeLocations,
       days: days.flatMap((day) =>
-        day.ok ? [publicDay(day.value, today, time)] : [],
+        day.ok
+          ? [publicDay(day.value, hoursOn(day.value.date), today, time)]
+          : [],
       ),
     });
   }
