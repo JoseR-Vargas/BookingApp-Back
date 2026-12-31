@@ -36,6 +36,11 @@ import { PlatformAccessGuard } from './infrastructure/http/platform-access.guard
 import { OwnerModuleSessionVerifier } from './infrastructure/owner/owner-session.verifier';
 import { OWNER_SESSION_VERIFIER } from './application/ports/owner-session-verifier.port';
 import { OwnerModule } from '../owner/owner.module';
+import { SignupModule } from '../signup/signup.module';
+import { BUSINESS_INVITATIONS } from './application/ports/business-invitations.port';
+import { AddBusinessUseCase } from './application/use-cases/add-business.use-case';
+import { ResendBusinessInvitationUseCase } from './application/use-cases/resend-business-invitation.use-case';
+import { SignupBusinessInvitations } from './infrastructure/signup/signup-business-invitations';
 import { PlatformMetricsController } from './infrastructure/http/platform-metrics.controller';
 import { PlatformTenantActionsController } from './infrastructure/http/platform-tenant-actions.controller';
 import { PlatformTenantsController } from './infrastructure/http/platform-tenants.controller';
@@ -61,6 +66,8 @@ export function platformMetricsCacheTtlMs(
     BillingModule,
     // The session of the owner account opens the panel (spec 27).
     OwnerModule,
+    // The businesses the owner adds are provisioned like a signup (spec 51).
+    SignupModule,
   ],
   controllers: [
     PlatformTenantsController,
@@ -81,6 +88,7 @@ export function platformMetricsCacheTtlMs(
         ),
     },
     { provide: PLATFORM_AUDIT, useClass: LoggingPlatformAudit },
+    { provide: BUSINESS_INVITATIONS, useClass: SignupBusinessInvitations },
     { provide: CLOCK, useClass: SystemClock },
     PlatformBusinessReader,
     ListBusinessesUseCase,
@@ -92,6 +100,8 @@ export function platformMetricsCacheTtlMs(
     ChangePlanUseCase,
     AllowResumeUseCase,
     DeleteBusinessUseCase,
+    AddBusinessUseCase,
+    ResendBusinessInvitationUseCase,
   ],
   exports: [PlatformBusinessReader],
 })

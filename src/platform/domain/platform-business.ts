@@ -59,10 +59,19 @@ export interface PlatformBusiness {
   lastUseAt: Date | null;
 }
 
+/** The invitation of the admin of a business the owner created (spec 51). */
+export interface PlatformInvitation {
+  /** True until the admin accepts it; false for a business that was never invited. */
+  pending: boolean;
+  /** When the link in force expires; null when nothing is pending. */
+  expiresAt: Date | null;
+}
+
 /** The business of the panel with its breakdown of the current month. */
 export interface PlatformBusinessDetail {
   business: PlatformBusiness;
   breakdown: PlatformBreakdown & { catalog: PlatformCatalogSize };
+  invitation: PlatformInvitation;
 }
 
 /** The pieces the panel reads and the builder that joins them. */

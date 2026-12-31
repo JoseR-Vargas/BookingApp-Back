@@ -8,6 +8,9 @@ import { AdminAuthGuard } from '../../../auth/admin-auth.guard';
 import { configureApp } from '../../../main';
 import { PlatformBusinessReader } from '../../application/platform-business-reader';
 import { PLATFORM_CREDENTIALS } from '../../application/ports/platform-credentials.port';
+import { AddBusinessUseCase } from '../../application/use-cases/add-business.use-case';
+import { ResendBusinessInvitationUseCase } from '../../application/use-cases/resend-business-invitation.use-case';
+import { DomainError } from '../../../shared/domain/domain-error';
 import { AllowResumeUseCase } from '../../application/use-cases/allow-resume.use-case';
 import { ChangePlanUseCase } from '../../application/use-cases/change-plan.use-case';
 import { DeleteBusinessUseCase } from '../../application/use-cases/delete-business.use-case';
@@ -92,6 +95,23 @@ describe('the platform API (spec 25)', () => {
             reader,
             fakes.usage,
             fakes.clock,
+            fakes.invitations,
+          ),
+        },
+        {
+          provide: AddBusinessUseCase,
+          useValue: new AddBusinessUseCase(
+            fakes.invitations,
+            reader,
+            fakes.audit,
+          ),
+        },
+        {
+          provide: ResendBusinessInvitationUseCase,
+          useValue: new ResendBusinessInvitationUseCase(
+            reader,
+            fakes.invitations,
+            fakes.audit,
           ),
         },
         {
@@ -314,11 +334,158 @@ describe('the platform API (spec 25)', () => {
           locations: [{ id: 'principal', bookings: 3 }],
           catalog: { professionals: 2, services: 4, locations: 1 },
         },
+        // A business the owner did not create has nothing pending (spec 51).
+        invitation: { pending: false, expiresAt: null },
+      });
+    });
+
+    it('answers the pending invitation of a business the owner created (spec 51)', async () => {
+      fakes.tenants.rows = [aTenant()];
+      fakes.invitations.statuses.set('id-sur', {
+        pending: true,
+        expiresAt: new Date('2026-12-03T10:00:00.000Z'),
+      });
+
+      const res = await asOwner(http().get('/api/platform/tenants/id-sur'));
+
+      expect(res.status).toBe(200);
+      expect((res.body as { invitation: unknown }).invitation).toEqual({
+        pending: true,
+        expiresAt: '2026-12-03T10:00:00.000Z',
       });
     });
 
     it('answers 404 for a business that does not exist', async () => {
       const res = await asOwner(http().get('/api/platform/tenants/nadie'));
+
+      expect(res.status).toBe(404);
+      expect((res.body as { message: string }).message).toBe(
+        'Negocio no encontrado.',
+      );
+    });
+  });
+
+  describe('POST /api/platform/tenants (spec 51)', () => {
+    const body = {
+      businessName: 'Nuevo',
+      adminName: 'Ana',
+      email: 'ana@empresa.com',
+      slug: 'nuevo',
+    };
+
+    it('answers 401 without the session of the owner nor the platform key, and creates nothing', async () => {
+      const res = await http().post('/api/platform/tenants').send(body);
+
+      expect(res.status).toBe(401);
+      expect((res.body as { message: string }).message).toBe(
+        'Clave de plataforma inválida o ausente.',
+      );
+      expect(fakes.invitations.invited).toEqual([]);
+    });
+
+    it('answers 201 with the business, its invitation and whether the mail left, with the session of the owner', async () => {
+      const res = await http()
+        .post('/api/platform/tenants')
+        .set('Cookie', 'owner_session=owner-token')
+        .send({ ...body, password: 'a-long-password', planId: 'negocio' });
+
+      expect(res.status).toBe(201);
+      expect(res.body).toEqual({
+        business: {
+          id: 'id-nuevo',
+          slug: 'nuevo',
+          name: 'Nuevo',
+          status: 'active',
+          plan: null,
+          subscriptionStatus: null,
+          trial: { endsAt: '2026-12-17T10:00:00.000Z', daysLeft: 21 },
+          bookingsThisMonth: 0,
+          storage: { usedBytes: 1024, quotaBytes: 52428800 },
+          lastUseAt: null,
+        },
+        invitation: { pending: true, expiresAt: '2026-12-03T10:00:00.000Z' },
+        invitationSent: true,
+      });
+      // The password and the plan of the public signup are dropped.
+      expect(fakes.invitations.invited).toEqual([body]);
+    });
+
+    it('opens with the platform key too, and says when the mail did not leave', async () => {
+      fakes.invitations.sent = false;
+
+      const res = await asOwner(http().post('/api/platform/tenants')).send(
+        body,
+      );
+
+      expect(res.status).toBe(201);
+      expect((res.body as { invitationSent: boolean }).invitationSent).toBe(
+        false,
+      );
+    });
+
+    it('answers the error of the invitation with its status and message', async () => {
+      fakes.invitations.failWith = new DomainError(
+        'conflict',
+        'Ese correo ya usó la prueba gratis. Entra a tu negocio o elige un plan.',
+      );
+
+      const res = await asOwner(http().post('/api/platform/tenants')).send(
+        body,
+      );
+
+      expect(res.status).toBe(409);
+      expect((res.body as { message: string }).message).toBe(
+        'Ese correo ya usó la prueba gratis. Entra a tu negocio o elige un plan.',
+      );
+    });
+
+    it('answers 400 for a field that is not a text, like the public signup', async () => {
+      const res = await asOwner(http().post('/api/platform/tenants')).send({
+        ...body,
+        email: { $ne: 'x' },
+      });
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({
+        statusCode: 400,
+        message: 'Datos inválidos.',
+        fields: ['email'],
+      });
+      expect(fakes.invitations.invited).toEqual([]);
+    });
+  });
+
+  describe('POST /api/platform/tenants/:id/invitation (spec 51)', () => {
+    it('answers 401 without the session of the owner nor the platform key', async () => {
+      fakes.tenants.rows = [aTenant()];
+
+      const res = await http().post('/api/platform/tenants/id-sur/invitation');
+
+      expect(res.status).toBe(401);
+      expect(fakes.invitations.resent).toEqual([]);
+    });
+
+    it('sends a new invitation and answers it', async () => {
+      fakes.tenants.rows = [aTenant()];
+
+      const res = await http()
+        .post('/api/platform/tenants/id-sur/invitation')
+        .set('Cookie', 'owner_session=owner-token');
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        invitation: { pending: true, expiresAt: '2026-12-03T10:00:00.000Z' },
+        invitationSent: true,
+      });
+      expect(fakes.invitations.resent).toEqual([
+        { id: 'id-sur', slug: 'sur', name: 'Barbería Sur' },
+      ]);
+    });
+
+    it('answers 404 for a business that does not exist', async () => {
+      const res = await asOwner(
+        http().post('/api/platform/tenants/nadie/invitation'),
+      );
 
       expect(res.status).toBe(404);
       expect((res.body as { message: string }).message).toBe(

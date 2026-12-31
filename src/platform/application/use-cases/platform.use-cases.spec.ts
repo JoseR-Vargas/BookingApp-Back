@@ -29,7 +29,12 @@ describe('the use cases of the owner panel (spec 25)', () => {
     return {
       fakes,
       list: new ListBusinessesUseCase(reader),
-      detail: new GetBusinessDetailUseCase(reader, fakes.usage, fakes.clock),
+      detail: new GetBusinessDetailUseCase(
+        reader,
+        fakes.usage,
+        fakes.clock,
+        fakes.invitations,
+      ),
       metrics: new GetPlatformMetricsUseCase(
         reader,
         fakes.usage,
@@ -152,6 +157,25 @@ describe('the use cases of the owner panel (spec 25)', () => {
         services: [{ id: 'corte', bookings: 3 }],
         locations: [{ id: 'principal', bookings: 3 }],
         catalog: { professionals: 2, services: 4, locations: 1 },
+      });
+      // A business that was not invited has nothing pending (spec 51).
+      expect(result.value.invitation).toEqual({
+        pending: false,
+        expiresAt: null,
+      });
+    });
+
+    it('answers the pending invitation of a business created by the owner (spec 51)', async () => {
+      const { fakes, detail } = build();
+      fakes.tenants.rows = [aTenant()];
+      const expiresAt = new Date('2026-12-03T10:00:00.000Z');
+      fakes.invitations.statuses.set('id-sur', { pending: true, expiresAt });
+
+      const result = await detail.execute('id-sur');
+
+      expect(result.ok && result.value.invitation).toEqual({
+        pending: true,
+        expiresAt,
       });
     });
 

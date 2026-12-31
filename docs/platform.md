@@ -80,9 +80,55 @@ The list of the businesses of the installation.
 | `storage`            | `{ usedBytes, quotaBytes }`: the size of its data at the last measurement and its cap (`null` = no cap, spec 22). |
 | `lastUseAt`          | When it was used the last time: the date of its last booking. `null` when it has no bookings.  |
 
+### `POST /api/platform/tenants` (spec 51)
+
+The owner adds a business from `/owner/negocios`. The body is the one of the public signup
+(`POST /api/signup`) without `password` nor `planId` (they are dropped if sent), checked by the same
+zod schema and the same rules:
+
+```json
+{
+  "businessName": "Barbería Sur",
+  "adminName": "Ana",
+  "email": "ana@example.com",
+  "slug": "barberia-sur"
+}
+```
+
+`slug` is optional and derived from the name, like the signup. The business is created with the
+provisioning of the signup (the "Principal" location and the schedule, the trial Pro of 21 days with
+no card as a `trialing` subscription, the mailbox claimed in `trial_emails`) and its admin is created
+as an **inactive** `owner` with no usable password (the hash of 32 random bytes that are thrown away):
+like any inactive account it cannot log in (the same `401` as a wrong password) and "forgot my
+password" answers the same `202` but sends no link. Accepting the invitation activates it. The business stays closed to the public (`404`, like a business whose email is not
+confirmed, spec 34) until the admin accepts the invitation emailed to
+`<PUBLIC_APP_URL>/n/<slug>/activar?token=<token>` (7 days, single use). `SIGNUP_TRIAL` never makes it
+a trial with a card; with `SIGNUP_TRIAL=off` the mailbox is not claimed (development and tests).
+
+`201`:
+
+```json
+{
+  "business": { "...": "the same object of the list" },
+  "invitation": { "pending": true, "expiresAt": "2027-01-06T10:00:00.000Z" },
+  "invitationSent": true
+}
+```
+
+`invitationSent: false` when the mail did not leave (no mail configured, no `PUBLIC_APP_URL`, or the
+server failed): the business stays created and the owner uses "Reenviar invitación".
+
+- `401` `Clave de plataforma inválida o ausente.` without the session of the owner nor `X-Platform-Key`.
+- `400` `Datos inválidos.` with `fields` for a value that is not a text or is too long; `400` with
+  the messages of the signup for a bad name, email or slug; `400` `Usa un correo que sea tuyo: ese
+  servicio no se acepta.` for a throwaway mailbox.
+- `409` `Ese correo ya usó la prueba gratis. Entra a tu negocio o elige un plan.` (nothing is created);
+  `409` `El slug "x" ya está en uso.`
+
 ### `GET /api/platform/tenants/:id`
 
-The same business plus the breakdown of its bookings of the current month.
+The same business plus the breakdown of its bookings of the current month, and the invitation of its
+admin (spec 51).
 
 ```json
 {
@@ -92,7 +138,8 @@ The same business plus the breakdown of its bookings of the current month.
     "services": [{ "id": "corte", "bookings": 8 }],
     "locations": [{ "id": "principal", "bookings": 8 }],
     "catalog": { "professionals": 3, "services": 5, "locations": 2 }
-  }
+  },
+  "invitation": { "pending": false, "expiresAt": null }
 }
 ```
 
@@ -100,7 +147,24 @@ The breakdown counts only: the id and the number of bookings. No names, no
 clients. `catalog` counts the professionals, the services and the locations
 the business has (the active ones).
 
+`invitation.pending` is `true` from the creation by the owner until the admin accepts it, with the
+`expiresAt` of the link in force (it may be in the past: the link expired and the owner sends
+another). A business that was not created from the panel answers `{ "pending": false, "expiresAt": null }`.
+
 `404` `Negocio no encontrado.` when the id names no business.
+
+### `POST /api/platform/tenants/:id/invitation` (spec 51)
+
+"Reenviar invitación": a new link of 7 days is emailed to the admin and every earlier link stops
+serving (`revokedAt`).
+
+`200 { "invitation": { "pending": true, "expiresAt": "..." }, "invitationSent": true }`.
+
+- `409` `La invitación ya fue aceptada.`
+- `409` `Este negocio no tiene una invitación pendiente.` (the business was not created from the panel).
+- `404` `Negocio no encontrado.`
+
+The admin accepts it with `POST /api/admin/invitation/accept` (see `docs/signup.md`).
 
 ### `POST /api/platform/tenants/:id/suspend`
 
@@ -221,6 +285,8 @@ Cambio manual de plan del negocio 6a1b2c3d4e5f60718293a4b5: de gratis a pro.
 Negocio 6a1b2c3d4e5f60718293a4b5 suspendido por el dueño del sistema.
 Negocio 6a1b2c3d4e5f60718293a4b5 reactivado por el dueño del sistema.
 Prueba del negocio 6a1b2c3d4e5f60718293a4b5 extendida: 7 días (nuevo límite 2026-12-05T10:00:00.000Z).
+Negocio 6a1b2c3d4e5f60718293a4b5 (barberia-sur) agregado por el dueño del sistema; se invitó a su administrador.
+Negocio 6a1b2c3d4e5f60718293a4b5: el dueño del sistema reenvió la invitación a su administrador.
 ```
 
 The log is not a table: the spec does not want a detailed audit of a business

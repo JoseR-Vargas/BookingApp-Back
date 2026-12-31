@@ -18,8 +18,14 @@ import { DeleteBusinessUseCase } from '../../application/use-cases/delete-busine
 import { ExtendTrialUseCase } from '../../application/use-cases/extend-trial.use-case';
 import { ReactivateBusinessUseCase } from '../../application/use-cases/reactivate-business.use-case';
 import { SuspendBusinessUseCase } from '../../application/use-cases/suspend-business.use-case';
+import { ResendBusinessInvitationUseCase } from '../../application/use-cases/resend-business-invitation.use-case';
 import { PlatformAccessGuard } from './platform-access.guard';
-import { PlatformBusinessJson, toBusinessJson } from './platform.presenter';
+import {
+  PlatformBusinessJson,
+  PlatformInvitationJson,
+  toBusinessJson,
+  toInvitationJson,
+} from './platform.presenter';
 
 @Controller('platform/tenants')
 @UseGuards(PlatformAccessGuard)
@@ -31,7 +37,22 @@ export class PlatformTenantActionsController {
     private readonly changePlan: ChangePlanUseCase,
     private readonly allowResume: AllowResumeUseCase,
     private readonly deleteBusiness: DeleteBusinessUseCase,
+    private readonly resendInvitation: ResendBusinessInvitationUseCase,
   ) {}
+
+  /** "Reenviar invitación" (spec 51): a new link of 7 days; the earlier ones stop serving. */
+  @Post(':id/invitation')
+  @HttpCode(200)
+  async resendInvitationOfBusiness(@Param('id') id: string): Promise<{
+    invitation: PlatformInvitationJson;
+    invitationSent: boolean;
+  }> {
+    const resent = respond(await this.resendInvitation.execute(id));
+    return {
+      invitation: toInvitationJson(resent.invitation),
+      invitationSent: resent.invitationSent,
+    };
+  }
 
   /** Suspends the business: its own routes answer 403 and nothing is deleted. */
   @Post(':id/suspend')

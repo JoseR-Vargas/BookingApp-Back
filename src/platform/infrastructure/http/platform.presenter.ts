@@ -4,6 +4,7 @@
 import {
   PlatformBusiness,
   PlatformBusinessDetail,
+  PlatformInvitation,
 } from '../../domain/platform-business';
 import { PlatformMetrics } from '../../domain/platform-metrics';
 
@@ -19,6 +20,12 @@ export interface PlatformBusinessJson {
   bookingsThisMonth: number;
   storage: { usedBytes: number; quotaBytes: number | null };
   lastUseAt: string | null;
+}
+
+/** The invitation of the admin of a business the owner created (spec 51). */
+export interface PlatformInvitationJson {
+  pending: boolean;
+  expiresAt: string | null;
 }
 
 /** The metrics of the installation, as the API answers them. */
@@ -58,9 +65,20 @@ export function toBusinessJson(
   };
 }
 
+/** The invitation of a business, in JSON. */
+export function toInvitationJson(
+  invitation: PlatformInvitation,
+): PlatformInvitationJson {
+  return {
+    pending: invitation.pending,
+    expiresAt: invitation.expiresAt ? invitation.expiresAt.toISOString() : null,
+  };
+}
+
 /** The detail of a business, in JSON. */
 export function toDetailJson(detail: PlatformBusinessDetail): {
   business: PlatformBusinessJson;
+  invitation: PlatformInvitationJson;
   breakdown: {
     professionals: { id: string; bookings: number }[];
     services: { id: string; bookings: number }[];
@@ -78,6 +96,7 @@ export function toDetailJson(detail: PlatformBusinessDetail): {
       locations: detail.breakdown.locations.map((entry) => ({ ...entry })),
       catalog: { ...detail.breakdown.catalog },
     },
+    invitation: toInvitationJson(detail.invitation),
   };
 }
 
