@@ -158,9 +158,6 @@ describe('admin login attempts per email', () => {
   });
 
   it('lets at most 5 of 20 concurrent wrong passwords reach the password check (spec 41, verify probe)', async () => {
-    // One listening server: supertest would otherwise open an ephemeral one per request, and 20 at once
-    // reset connections (ECONNRESET) on a loaded machine.
-    await app.listen(0);
     const answers = await Promise.all(
       Array.from({ length: 20 }, () =>
         login('ana@example.com', 'wrong-password'),
@@ -289,8 +286,6 @@ describe('admin login attempts per email', () => {
 
     // Probes of the independent verification (spec 41, S2 and S4 per IP).
     it('lets at most 20 of 30 concurrent logins from one IP reach the password check', async () => {
-      // One listening server, as in the per-email concurrency test.
-      await app.listen(0);
       const verify = jest.spyOn(LoginAdminUseCase.prototype, 'execute');
       const answers = await Promise.all(
         Array.from({ length: 30 }, (_, i) =>

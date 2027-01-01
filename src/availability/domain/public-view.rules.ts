@@ -3,7 +3,6 @@ import type { OpenHours } from '../../shared/domain/schedule/schedule';
 import {
   Availability,
   LocationSummary,
-  OfferedService,
   PublicAvailabilityDay,
   PublishedService,
 } from './availability';
@@ -26,12 +25,17 @@ export function publicDates(today: string, count: number): string[] {
 
 /** The active services the admin published; `serviceIds: null` publishes all. */
 export function publishedServices(
-  active: OfferedService[],
+  active: PublishedService[],
   serviceIds: string[] | null,
 ): PublishedService[] {
   return active
     .filter((service) => serviceIds === null || serviceIds.includes(service.id))
-    .map(({ id, name, duration }) => ({ id, name, duration }));
+    .map(({ id, name, duration, pricing }) => ({
+      id,
+      name,
+      duration,
+      pricing,
+    }));
 }
 
 /**

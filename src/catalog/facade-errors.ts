@@ -32,7 +32,11 @@ export function orThrow<T>(result: Result<T>): T {
   }
   const { error } = result;
   if (error instanceof ServiceSelectionFailedError) {
-    throw new ServiceSelectionError(error.failure, error.serviceId);
+    throw new ServiceSelectionError(
+      error.failure,
+      error.serviceId,
+      error.detail,
+    );
   }
   if (error instanceof LocationNotFound) {
     throw new LocationNotFoundError(error.locationId);

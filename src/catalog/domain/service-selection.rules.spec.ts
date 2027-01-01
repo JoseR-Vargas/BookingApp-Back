@@ -21,6 +21,8 @@ const svc = (
   description: '',
   price,
   duration,
+  pricing: 'fixed',
+  maxDuration: null,
   professionals: pros,
   icon: 'i',
   active: true,

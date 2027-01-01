@@ -12,6 +12,8 @@ const service: Service = {
   description: '',
   price: 100,
   duration: 30,
+  pricing: 'fixed',
+  maxDuration: null,
   professionals: ['alex-garcia'],
   icon: 'fas fa-star',
   active: true,
@@ -56,6 +58,8 @@ describe('ServicesAdminController', () => {
     expect(create.execute).toHaveBeenCalledWith({
       ...body,
       description: '',
+      pricing: 'fixed',
+      maxDuration: null,
       active: true,
     });
   });

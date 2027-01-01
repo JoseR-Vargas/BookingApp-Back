@@ -52,6 +52,14 @@ export const serviceIdsOf = (
 ): string[] =>
   Array.isArray(services) ? services.map((service) => service?.id ?? '') : [];
 
+/** The minutes the client chose, for a service by the hour (spec 56). */
+export const durationOf = (
+  services: { duration?: number }[] | null | undefined,
+): number | undefined =>
+  Array.isArray(services)
+    ? services.find((service) => service?.duration !== undefined)?.duration
+    : undefined;
+
 /** The services of a validated selection, as they are stored in a booking. */
 export interface SelectedService extends BookedService {
   /** Ids of the professionals that offer the service. */
@@ -189,7 +197,7 @@ const DERIVED_FIELDS = [
 const CANCELLED: BookingStatus = 'cancelled';
 
 export interface UpdateRequest {
-  services?: { id?: string }[] | null;
+  services?: { id?: string; duration?: number }[] | null;
   professional?: { id?: string } | null;
   date?: string;
   time?: string;
@@ -203,6 +211,8 @@ export interface UpdatePlan {
   changes: BookingChanges;
   target: {
     serviceIds: string[];
+    /** Counts only for a service by the hour. */
+    duration: number | undefined;
     professionalId: string | undefined;
     date: string;
     time: string;
@@ -229,18 +239,23 @@ export function planUpdate(
   }
 
   const currentServiceIds = serviceIdsOf(current.services);
+  const currentDuration = durationOf(current.services);
   const target = {
     serviceIds: request.services
       ? serviceIdsOf(request.services)
       : currentServiceIds,
+    duration: request.services ? durationOf(request.services) : currentDuration,
     professionalId: request.professional?.id ?? current.professional?.id,
     date: request.date ?? current.date,
     time: request.time ?? current.time,
     status: request.status ?? current.status,
   };
   const servicesChanged = target.serviceIds.join() !== currentServiceIds.join();
+  const durationChanged =
+    target.duration !== undefined && target.duration !== currentDuration;
   const scheduleChanged =
     servicesChanged ||
+    durationChanged ||
     target.date !== current.date ||
     target.time !== current.time ||
     target.professionalId !== current.professional?.id;

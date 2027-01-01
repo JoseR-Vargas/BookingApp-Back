@@ -1,5 +1,6 @@
 import { createServer, request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import * as request from 'supertest';
 
 /**
  * The second intermittent failure of spec 48 ("socket hang up"). Since Node 19
@@ -41,5 +42,17 @@ describe('the HTTP client of the test suites', () => {
     await close();
     await listen(port);
     expect(await post(port)).toBe('status 200');
+  });
+
+  // Spec 55: a port given by the system may belong to the suite of another worker.
+  it('answers simultaneous requests from one server, on a port of this worker', async () => {
+    const answers = await Promise.all(
+      Array.from({ length: 20 }, () => request(server).post('/').send({})),
+    );
+    expect(answers.map(({ status }) => status)).toEqual(Array(20).fill(200));
+    const first = 20000 + Number(process.env.JEST_WORKER_ID) * 500;
+    const { port } = server.address() as AddressInfo;
+    expect(port).toBeGreaterThanOrEqual(first);
+    expect(port).toBeLessThan(first + 500);
   });
 });

@@ -23,6 +23,8 @@ export class InMemoryServiceRepository implements ServiceReader, ServiceWriter {
         description: '',
         price: 0,
         duration: 30,
+        pricing: 'fixed',
+        maxDuration: null,
         professionals: [],
         icon: 'fas fa-star',
         active: true,

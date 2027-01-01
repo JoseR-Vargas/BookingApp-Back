@@ -92,13 +92,13 @@ describe('Atlas limits (integration)', () => {
     client: { name: 'Juan', email: 'juan@example.com', phone: '1234567890' },
     services: [{ id: b.serviceId }],
     professional: { id: b.professionalId, name: 'Luis' },
-    date: '2027-03-24',
+    date: '2999-01-09',
     time,
   });
 
   const slotsOf = async (b: { slug: string; serviceId: string }) => {
     const res = await http()
-      .get(`/api/availability?date=2027-03-24&serviceIds=${b.serviceId}`)
+      .get(`/api/availability?date=2999-01-09&serviceIds=${b.serviceId}`)
       .set('X-Tenant', b.slug)
       .expect(200);
     return (res.body as { professionals: { slots: string[] }[] })
@@ -213,7 +213,7 @@ describe('Atlas limits (integration)', () => {
     }
     expect(last).toBe(429);
     const res = await http()
-      .get('/api/availability?date=2027-03-24&serviceIds=x')
+      .get('/api/availability?date=2999-01-09&serviceIds=x')
       .set('X-Tenant', b.slug)
       .expect(429);
     expect(res.body).toEqual({

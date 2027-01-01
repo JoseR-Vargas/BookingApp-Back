@@ -37,7 +37,7 @@ export const createBookingSchema = z.object({
     })
     .optional(),
   services: z
-    .array(z.object({ id: entityId }))
+    .array(z.object({ id: entityId, duration: z.number().optional() }))
     .max(MAX_SERVICES)
     .optional(),
   professional: z
@@ -59,6 +59,7 @@ export const checkSlotSchema = z.object({
   time: clockTime,
   professionalId: entityId.optional(),
   serviceIds: z.array(entityId).max(MAX_SERVICES),
+  duration: z.number().optional(),
   locationId: entityId.optional(),
 });
 

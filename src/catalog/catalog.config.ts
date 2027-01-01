@@ -1,4 +1,5 @@
 import type { BookingMode } from '../shared/domain/booking-mode';
+import type { ServicePricing } from '../shared/domain/service-pricing';
 import type { WeeklySchedule } from '../shared/domain/schedule/schedule';
 import { DEFAULT_PUBLIC_AVAILABILITY } from './domain/public-availability';
 import { SEED_SCHEDULE } from './domain/seed-schedule';
@@ -26,6 +27,9 @@ export interface Service {
   description: string;
   price: number;
   duration: number;
+  /** Absent = a fixed price (spec 56). */
+  pricing?: ServicePricing;
+  maxDuration?: number | null;
   professionals: string[];
   icon: string;
 }

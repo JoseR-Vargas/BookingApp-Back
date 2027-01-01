@@ -234,6 +234,16 @@ describe('planUpdate', () => {
     expect(planUpdate(current, change).resolveSchedule).toBe(true);
   });
 
+  it('resolves the schedule when only the chosen hours change (spec 56)', () => {
+    const services = (duration?: number) => [{ id: 's1', duration }];
+    expect(
+      planUpdate(current, { services: services(60) }).resolveSchedule,
+    ).toBe(true);
+    expect(
+      planUpdate(current, { services: services(30) }).resolveSchedule,
+    ).toBe(false);
+  });
+
   it('removes the fields only the server computes', () => {
     const plan = planUpdate(current, {
       notes: 'x',
@@ -270,6 +280,7 @@ describe('planUpdate', () => {
   it('targets the current values for what the request leaves out', () => {
     expect(planUpdate(current, { time: '11:00' }).target).toEqual({
       serviceIds: ['s1'],
+      duration: 30,
       professionalId: 'alex',
       date: '2026-03-25',
       time: '11:00',

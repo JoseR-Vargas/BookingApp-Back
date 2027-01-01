@@ -66,6 +66,8 @@ export const toPublicService = (service: Service): PublicService => ({
   description: service.description,
   price: service.price,
   duration: service.duration,
+  pricing: service.pricing,
+  maxDuration: service.maxDuration,
   professionals: [...service.professionals],
   icon: service.icon,
 });

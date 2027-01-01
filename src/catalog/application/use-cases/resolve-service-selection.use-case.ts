@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Result, err, ok } from '../../../shared/domain/result';
+import { RequestedDuration } from '../../../shared/domain/service-pricing';
 import { NoActiveLocationError } from '../../domain/catalog.errors';
 import {
   SelectionLocation,
@@ -9,6 +10,7 @@ import {
   checkServiceIds,
   pickServices,
 } from '../../domain/service-selection.rules';
+import { chooseDuration } from '../../domain/service-duration.rules';
 import { defaultLocationId } from '../../domain/location.rules';
 import { LOCATION_READER, LocationReader } from '../ports/location.reader';
 import {
@@ -21,12 +23,14 @@ export interface ResolveServiceSelectionCommand {
   serviceIds: string[];
   /** Only the professionals assigned to this location are offered. */
   locationId?: string;
+  /** The time of a service by the hour (spec 56). */
+  duration?: RequestedDuration;
 }
 
 /**
  * Resolves service ids into a validated selection. Err(ServiceSelectionFailedError)
- * for an empty list, a duplicated id, an unknown (or inactive) id or a
- * mix of services with and without professional.
+ * for an empty list, a duplicated id, an unknown (or inactive) id, a
+ * mix of services with and without professional or a duration they do not take.
  */
 @Injectable()
 export class ResolveServiceSelectionUseCase {
@@ -47,7 +51,9 @@ export class ResolveServiceSelectionUseCase {
       await this.services.findActiveByIds(ids.value),
     );
     if (!picked.ok) return picked;
-    const combinable = checkCombinable(picked.value);
+    const timed = chooseDuration(picked.value, command.duration);
+    if (!timed.ok) return timed;
+    const combinable = checkCombinable(timed.value);
     if (!combinable.ok) return combinable;
 
     const active = await this.professionals.list('active');
@@ -60,6 +66,6 @@ export class ResolveServiceSelectionUseCase {
         defaultLocationId: defaultId,
       };
     }
-    return ok(buildServiceSelection(picked.value, active, location));
+    return ok(buildServiceSelection(timed.value, active, location));
   }
 }

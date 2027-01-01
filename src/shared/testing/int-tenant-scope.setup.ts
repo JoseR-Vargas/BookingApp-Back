@@ -14,6 +14,8 @@ process.env.MAIL_PORT = '1';
 // The confirmation of the email and the one trial per mailbox (spec 34) are off here: there is no mail to
 // confirm. The tests of that rule turn it on.
 process.env.EMAIL_VERIFICATION = 'off';
+// The cutoff of a cancellation is judged at the business: without a zone it answers 503.
+process.env.BUSINESS_TIMEZONE = 'America/Montevideo';
 import { hardenMongoose } from '../infrastructure/mongo/mongoose-hardening';
 import { tenantScopeStorage } from '../infrastructure/tenancy/tenant-scope.storage';
 

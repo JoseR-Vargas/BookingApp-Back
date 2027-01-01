@@ -18,6 +18,8 @@ const service = (name: string, professionals: string[]): Service => ({
   description: '',
   price: 1,
   duration: 30,
+  pricing: 'fixed',
+  maxDuration: null,
   professionals,
   icon: 'i',
   active: true,

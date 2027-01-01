@@ -87,5 +87,16 @@ export class InMemoryAvailabilityCache implements AvailabilityCache {
   }
 }
 
-const keyOf = ({ date, serviceIds, locationId }: AvailabilityKey): string =>
-  JSON.stringify([date, serviceIds, locationId ?? null]);
+const keyOf = ({
+  date,
+  serviceIds,
+  locationId,
+  duration,
+}: AvailabilityKey): string =>
+  JSON.stringify([
+    date,
+    serviceIds,
+    locationId ?? null,
+    // As text: JSON writes NaN as null, which is "the minimum".
+    duration === undefined ? null : String(duration),
+  ]);

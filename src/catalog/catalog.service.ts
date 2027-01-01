@@ -19,6 +19,7 @@ import {
   Service,
   WeeklySchedule,
 } from './catalog.config';
+import { RequestedDuration } from '../shared/domain/service-pricing';
 import { Location } from './domain/location';
 import {
   PRINCIPAL_LOCATION,
@@ -205,14 +206,19 @@ export class CatalogService implements OnModuleInit {
    * Resolves service ids into a validated selection. Throws a
    * ServiceSelectionError for an empty list, a duplicated id or an unknown
    * (or inactive) id. With `locationId`, only the professionals assigned to
-   * that location are offered.
+   * that location are offered. `duration` is the time of a service by the hour.
    */
   async resolveServices(
     serviceIds: string[],
     locationId?: string,
+    duration?: RequestedDuration,
   ): Promise<ServiceSelection> {
     const selection = orThrow(
-      await this.resolveServiceSelection.execute({ serviceIds, locationId }),
+      await this.resolveServiceSelection.execute({
+        serviceIds,
+        locationId,
+        duration,
+      }),
     );
     return {
       mode: selection.mode,

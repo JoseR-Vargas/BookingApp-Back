@@ -125,6 +125,8 @@ describe('CatalogService', () => {
           'Experiencia premium con atención prioritaria y resultados garantizados',
         price: 2500,
         duration: 90,
+        pricing: 'fixed',
+        maxDuration: null,
         professionals: ['alex-garcia', 'maria-lopez'],
         icon: 'fas fa-gem',
         mode: 'professional',

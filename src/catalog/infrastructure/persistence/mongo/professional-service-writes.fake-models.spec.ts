@@ -177,6 +177,8 @@ describe('professional and service writes (use cases over MongoDB adapters)', ()
       description: 'Corte a tijera',
       price: 1500,
       duration: 45,
+      pricing: 'fixed' as const,
+      maxDuration: null,
       professionals: ['alex-garcia'],
       active: true,
     };

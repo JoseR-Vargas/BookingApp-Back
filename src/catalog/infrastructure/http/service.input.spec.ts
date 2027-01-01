@@ -29,6 +29,8 @@ describe('service input', () => {
     expect(parseCreateServiceInput({ ...body, icon: 'x' })).toEqual({
       ...body,
       description: '',
+      pricing: 'fixed',
+      maxDuration: null,
       active: true,
     });
   });

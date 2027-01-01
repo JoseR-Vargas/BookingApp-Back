@@ -13,6 +13,8 @@ export interface AvailabilityKey {
   serviceIds: readonly string[];
   /** Undefined means "the default location". */
   locationId?: string;
+  /** Undefined means "the minimum" of a service by the hour. */
+  duration?: number;
 }
 
 export interface AvailabilityCache extends AvailabilityInvalidator {

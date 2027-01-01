@@ -65,6 +65,11 @@ describe('validateHomeTexts', () => {
     expect(messageOf({ heroTitle: 'dos\nlíneas' })).toBe(
       '"Título" tiene caracteres no permitidos.',
     );
+    for (const separator of ['\u2028', '\u2029']) {
+      expect(messageOf({ heroTitle: `a${separator}b` })).toBe(
+        '"Título" tiene caracteres no permitidos.',
+      );
+    }
     expect(valueOf({ heroTitle: '<script>alert(1)</script>' })).toEqual({
       heroTitle: '<script>alert(1)</script>',
     });

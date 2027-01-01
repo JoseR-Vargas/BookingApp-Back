@@ -4,11 +4,12 @@ import { toWeeklySchedule } from '../../../catalog/domain/location.rules';
 import { LocationNotFoundError } from '../../../catalog/locations';
 import { ServiceSelectionError } from '../../../catalog/service-selection';
 import { Result, err, ok } from '../../../shared/domain/result';
+import { RequestedDuration } from '../../../shared/domain/service-pricing';
 import { CatalogLookup } from '../../application/ports/catalog-lookup.port';
 import {
   AvailabilityLocation,
   LocationSummary,
-  OfferedService,
+  PublishedService,
   PublicSettings,
   ServiceSelection,
 } from '../../domain/availability';
@@ -50,11 +51,13 @@ export class CatalogFacadeLookup implements CatalogLookup {
   async resolveServices(
     serviceIds: string[],
     locationId: string,
+    duration?: RequestedDuration,
   ): Promise<Result<ServiceSelection>> {
     try {
       const selection = await this.catalog.resolveServices(
         serviceIds,
         locationId,
+        duration,
       );
       return ok({
         mode: selection.mode,
@@ -71,7 +74,13 @@ export class CatalogFacadeLookup implements CatalogLookup {
       });
     } catch (error) {
       if (error instanceof ServiceSelectionError) {
-        return err(new ServiceSelectionFailed(error.failure, error.serviceId));
+        return err(
+          new ServiceSelectionFailed(
+            error.failure,
+            error.serviceId,
+            error.detail,
+          ),
+        );
       }
       if (error instanceof LocationNotFoundError) {
         return err(new LocationNotFound(error.locationId));
@@ -91,8 +100,13 @@ export class CatalogFacadeLookup implements CatalogLookup {
     return { enabled, days, serviceIds };
   }
 
-  async getActiveServices(): Promise<OfferedService[]> {
+  async getActiveServices(): Promise<PublishedService[]> {
     const { services } = await this.catalog.getCatalog();
-    return services.map(({ id, name, duration }) => ({ id, name, duration }));
+    return services.map(({ id, name, duration, pricing }) => ({
+      id,
+      name,
+      duration,
+      pricing: pricing ?? 'fixed',
+    }));
   }
 }
