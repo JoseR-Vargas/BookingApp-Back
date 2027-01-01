@@ -151,6 +151,28 @@ describe('publicDay', () => {
     expect(publicDay(day, HOURS, '2026-10-19', null).times).toHaveLength(4);
   });
 
+  it('a service without professional gives the times of the location, without the past ones of today', () => {
+    const alone = {
+      date: '2026-10-19',
+      closed: false,
+      professionals: [],
+      times: ['09:00', '12:00', '12:30'].map((time) => ({
+        time,
+        professionals: [],
+      })),
+    };
+    expect(publicDay(alone, HOURS, '2026-10-18', '23:00')).toEqual({
+      date: '2026-10-19',
+      closed: false,
+      hours: HOURS,
+      times: alone.times,
+    });
+    expect(publicDay(alone, HOURS, '2026-10-19', '12:00').times).toEqual([
+      { time: '12:30', professionals: [] },
+    ]);
+    expect(publicDay(alone, HOURS, '2026-10-19', null).times).toHaveLength(3);
+  });
+
   it('keeps a closed day with no times', () => {
     expect(
       publicDay(

@@ -201,6 +201,33 @@ describe('the owner panel (integration)', () => {
       expect(JSON.stringify(res.body)).not.toContain('Juan Perez');
     });
 
+    it('does not count the agenda of a location as a professional (spec 52)', async () => {
+      const { insertedId } = await connection.collection('bookings').insertOne({
+        tenantId: new Types.ObjectId(sur),
+        client: { name: 'Sin Profesional', phone: '5491155558888' },
+        professional: { id: 'location:principal', name: 'location:principal' },
+        services: [{ id: 'cancha', name: 'Cancha' }],
+        location: { id: 'principal', name: 'Principal' },
+        date: '2026-11-26',
+        time: '12:00',
+        slots: ['12:00'],
+        status: 'confirmed',
+        createdAt: new Date(),
+      });
+
+      const res = await http().get(`/api/platform/tenants/${sur}`).set(OWNER);
+      await connection.collection('bookings').deleteOne({ _id: insertedId });
+
+      expect((res.body as { breakdown: object }).breakdown).toMatchObject({
+        professionals: [{ id: 'alex-garcia', bookings: 2 }],
+        services: [
+          { id: 'cancha', bookings: 1 },
+          { id: 'corte', bookings: 2 },
+        ],
+        locations: [{ id: 'principal', bookings: 3 }],
+      });
+    });
+
     it('answers 404 for a business that does not exist', async () => {
       const res = await http()
         .get('/api/platform/tenants/0123456789abcdef01234567')

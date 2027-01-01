@@ -49,6 +49,13 @@ describe('GetPublicAvailabilityUseCase', () => {
     return result.value as On;
   };
 
+  /** Changes the schedule of a weekday (1 = Monday) of the only location. */
+  const openOn = (weekday: number, day: object) => {
+    const location = fake.locationModel.docs[0];
+    const weekly = location.weekly as Record<number, object>;
+    location.weekly = { ...weekly, [weekday]: day };
+  };
+
   const failure = async (serviceId?: string, locationId?: string) => {
     const result = await useCase.execute({ serviceId, locationId });
     if (result.ok) throw new Error('expected an Err');
@@ -213,8 +220,51 @@ describe('GetPublicAvailabilityUseCase', () => {
     expect(result.days[0].times.map((t) => t.time)).toEqual(['09:00']);
   });
 
+  it('a service without professional shows the free hours of a day of blocks (specs 52 and 54)', async () => {
+    enable({ days: 2 });
+    openOn(1, { closed: true });
+    openOn(2, {
+      closed: false,
+      blocks: ['09:00', '09:30', '10:00', '15:00', '15:30'],
+    });
+    fake.serviceModel.docs.find(
+      ({ id }) => id === 'servicio-basico',
+    )!.professionals = [];
+    const lookup = new CatalogFacadeLookup(fake.catalog);
+    const findOccupied = jest
+      .fn()
+      .mockResolvedValue([
+        { professionalId: 'location:principal', slots: ['09:00'] },
+      ]);
+    useCase = new GetPublicAvailabilityUseCase(
+      lookup,
+      new SystemBusinessClock({ now: () => NOW }),
+      new GetAvailabilityUseCase(lookup, { findOccupied }),
+    );
+
+    const result = await run('servicio-basico');
+
+    expect(result.mode).toBe('location');
+    expect(result.days).toEqual([
+      { date: '2026-10-19', closed: true, hours: [], times: [] },
+      {
+        date: '2026-10-20',
+        closed: false,
+        hours: [
+          { open: '09:00', close: '10:30' },
+          { open: '15:00', close: '16:00' },
+        ],
+        times: [
+          { time: '09:30', professionals: [] },
+          { time: '15:00', professionals: [] },
+        ],
+      },
+    ]);
+  });
+
   it('marks a closed day and a full day differently', async () => {
     enable({ days: 2 });
+    openOn(1, { closed: true });
     execute
       .mockResolvedValueOnce(ok(day('2026-10-19', [], true)))
       .mockResolvedValueOnce(
@@ -231,7 +281,7 @@ describe('GetPublicAvailabilityUseCase', () => {
       {
         date: '2026-10-19',
         closed: true,
-        hours: [{ open: '09:00', close: '20:00' }],
+        hours: [],
         times: [],
       },
       {

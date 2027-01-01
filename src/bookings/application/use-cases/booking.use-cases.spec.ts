@@ -827,7 +827,7 @@ describe('services without professional (spec 52)', () => {
     expect(error).toBeInstanceOf(MissingBookingData);
   });
 
-  it('moves and reactivates against the agenda of the location', async () => {
+  it('moves against the agenda of the location', async () => {
     const app = buildBookings();
     const first = value(await app.create.execute(alone())).booking;
     const second = value(
@@ -841,6 +841,24 @@ describe('services without professional (spec 52)', () => {
       await app.update.execute(first.id, { time: '15:00' }),
     );
     expect(updated).toMatchObject({ professional: null, time: '15:00' });
+  });
+
+  it('reactivates a cancelled one only while its hour is free', async () => {
+    const app = buildBookings();
+    const { booking } = value(await app.create.execute(alone()));
+    const set = (status: string) => app.update.execute(booking.id, { status });
+    value(await set('cancelled'));
+    expect(value(await set('confirmed'))).toMatchObject({
+      professional: null,
+      status: 'confirmed',
+    });
+
+    value(await set('cancelled'));
+    value(await app.create.execute(alone()));
+    expect(failure(await set('confirmed'))).toBeInstanceOf(BlockAlreadyTaken);
+    expect((await app.repository.findById(booking.id))?.status).toBe(
+      'cancelled',
+    );
   });
 
   it('refuses a professional the services are not booked with, instead of dropping it', async () => {
@@ -893,5 +911,60 @@ describe('services without professional (spec 52)', () => {
         await app.update.execute(booking.id, { services: [{ id: 'corte' }] }),
       ).message,
     ).toBe('Error de validación: el profesional seleccionado no existe');
+  });
+});
+
+describe('a day of 30-minute blocks (spec 54)', () => {
+  // Wednesday 2026-03-25; 'cancha' lasts 60 minutes.
+  const open = () => {
+    const app = buildBookings();
+    app.catalog.schedule = {
+      ...app.catalog.schedule,
+      weekly: {
+        ...app.catalog.schedule.weekly,
+        3: {
+          closed: false,
+          blocks: [
+            '10:00',
+            '10:30',
+            '11:00',
+            '14:00',
+            '14:30',
+            '23:00',
+            '23:30',
+          ],
+        },
+      },
+    };
+    const book = (time: string) =>
+      app.create.execute(
+        input({
+          services: [{ id: 'cancha' }],
+          professional: undefined,
+          time,
+        }),
+      );
+    return { app, book };
+  };
+
+  it('takes the bookings that fit inside one stretch', async () => {
+    for (const time of ['10:00', '10:30', '14:00', '23:00']) {
+      expect(value(await open().book(time)).booking.time).toBe(time);
+    }
+  });
+
+  it.each([
+    ['crosses the gap', '11:00'],
+    ['starts in the gap', '12:00'],
+    ['ends before the next stretch opens', '13:30'],
+    ['crosses midnight', '23:30'],
+  ])('refuses one that %s, when booked and when moved', async (_, time) => {
+    const { app, book } = open();
+    failure(await book(time));
+    expect(await app.repository.findAll()).toHaveLength(0);
+
+    const { booking } = value(await book('10:00'));
+    failure(await app.update.execute(booking.id, { time }));
+    expect((await app.repository.findById(booking.id))?.time).toBe('10:00');
   });
 });

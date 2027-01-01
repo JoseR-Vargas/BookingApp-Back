@@ -165,6 +165,31 @@ describe('AvailabilityService', () => {
     ]);
   });
 
+  it('a service without professional discounts the bookings of its location (spec 52)', async () => {
+    fake.serviceModel.docs.find(
+      ({ id }) => id === 'servicio-basico',
+    )!.professionals = [];
+    bookings = [
+      { professional: { id: 'location:principal' }, slots: ['10:00', '10:30'] },
+    ];
+
+    const result = await service.getAvailability('2026-10-19', [
+      'servicio-basico',
+    ]);
+
+    const [filter] = bookingModel.find.mock.calls[0] as unknown as [object];
+    expect(filter).toMatchObject({
+      'professional.id': trusted({ $in: ['location:principal'] }),
+    });
+    expect(result).toMatchObject({ mode: 'location', professionals: [] });
+    const offered = result.times!.map(({ time }) => time);
+    expect(offered).toContain('09:00');
+    expect(offered).not.toContain('09:30');
+    expect(offered).not.toContain('10:00');
+    expect(offered).not.toContain('10:30');
+    expect(offered).toContain('11:00');
+  });
+
   describe('30-minute grid', () => {
     const alexSlots = async (serviceId: string) => {
       const result = await service.getAvailability('2026-10-19', [serviceId]);
