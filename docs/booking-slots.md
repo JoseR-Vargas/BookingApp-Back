@@ -83,7 +83,8 @@ Example: with blocks from 09:00 to 11:30 and from 15:00 to 18:30, a 30-minute se
 - Services of both kinds are never combined: `400` with `Este servicio se reserva aparte: no se
 combina con servicios con profesional.`
 - `POST /api/bookings` needs no `professional` for them, and the booking has `professional: null`.
-- A professional sent for them is a `400` (`el servicio se reserva sin profesional`), never dropped. An
+- A professional sent for them is a `400` (`el servicio se reserva sin profesional`), never dropped,
+  also when it only has a name. An
   edit that changes the services of a booking without naming a professional does drop the stored one.
 - Storage: the unique index is on `professional.id`, so the Mongo adapter stores
   `professional.id = "location:<locationId>"` (`locationAgenda`) and the mapper reads it back as

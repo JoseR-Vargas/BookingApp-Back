@@ -103,6 +103,43 @@ describe('Bookings HTTP input validation', () => {
       expect(booking).not.toHaveProperty('extra');
     });
 
+    describe('services without professional (spec 52)', () => {
+      const alone = (professional?: unknown) => ({
+        ...valid({ services: [{ id: 'cancha' }] }),
+        professional,
+      });
+
+      it.each([
+        ['absent', undefined],
+        ['null', null],
+      ])(
+        'takes a booking with the professional %s',
+        async (_, professional) => {
+          const res = await http()
+            .post('/api/bookings')
+            .send(alone(professional))
+            .expect(201);
+          expect(res.body).toMatchObject({
+            professional: null,
+            location: { id: 'principal' },
+            slots: ['10:00', '10:30'],
+          });
+          expect(await stored()).toHaveLength(1);
+        },
+      );
+
+      it('refuses a professional that only has a name, instead of dropping it', async () => {
+        const res = await http()
+          .post('/api/bookings')
+          .send(alone({ name: 'Alex García' }))
+          .expect(400);
+        expect((res.body as { message: string }).message).toBe(
+          'Error de validación: el servicio se reserva sin profesional',
+        );
+        expect(await stored()).toHaveLength(0);
+      });
+    });
+
     it.each([
       ['notes of 501 characters', valid({ notes: 'x'.repeat(501) }), ['notes']],
       [

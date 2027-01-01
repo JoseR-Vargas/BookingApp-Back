@@ -15,6 +15,7 @@ import {
   BlockAlreadyTaken,
   InvalidBooking,
   MixedServices,
+  ProfessionalNotTaken,
   TrialLimitReached,
 } from '../../domain/booking.errors';
 import {
@@ -88,6 +89,10 @@ export class CreateBookingUseCase {
     }
     const mode = await this.requestedMode(input);
     if (!mode.ok) return mode;
+    // A name alone is a professional too: refused, never dropped (spec 55).
+    if (mode.value === 'location' && input.professional?.name) {
+      return err(new ProfessionalNotTaken());
+    }
     const required = requireBookingFields(input, mode.value);
     if (!required.ok) return required;
 
