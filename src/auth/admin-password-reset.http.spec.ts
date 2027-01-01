@@ -225,7 +225,6 @@ describe('admin password reset', () => {
     it('lets only one of two concurrent resets with the same token succeed (spec 42 probe)', async () => {
       await forgot('ana@example.com').expect(202);
       const token = lastToken();
-      await app.listen(0); // one listening server: concurrent supertest calls otherwise reset connections
       const statuses = (
         await Promise.all([
           reset(token, NEW_PASSWORD),

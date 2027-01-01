@@ -353,7 +353,7 @@ describe('Business signup (integration)', () => {
       client: { name: 'Juan', email: 'juan@example.com', phone: '1234567890' },
       services: [{ id: b.serviceId }],
       professional: { id: b.professionalId, name: 'Luis Peluquero' },
-      date: '2027-03-24',
+      date: '2999-01-09',
       time,
     });
 

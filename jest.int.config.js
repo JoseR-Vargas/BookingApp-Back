@@ -10,5 +10,6 @@ module.exports = {
   transform: { '^.+\\.(t|j)s$': 'ts-jest' },
   testEnvironment: 'node',
   testTimeout: 15000,
+  setupFiles: ['<rootDir>/../test/jest.setup.ts'],
   setupFilesAfterEnv: ['<rootDir>/shared/testing/int-tenant-scope.setup.ts'],
 };

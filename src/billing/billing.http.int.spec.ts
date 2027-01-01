@@ -108,7 +108,7 @@ describe('Plans and billing (integration)', () => {
     client: { name: 'Juan', email: 'juan@example.com', phone: '1234567890' },
     services: [{ id: b.serviceId }],
     professional: { id: b.professionalId, name: 'Luis' },
-    date: '2027-03-24',
+    date: '2999-01-09',
     time,
   });
 
@@ -332,7 +332,7 @@ describe('Plans and billing (integration)', () => {
     // Reads and availability keep working.
     await http().get('/api/admin/catalog').set(b.as).expect(200);
     await http()
-      .get(`/api/availability?date=2027-03-24&serviceIds=${b.serviceId}`)
+      .get(`/api/availability?date=2999-01-09&serviceIds=${b.serviceId}`)
       .set('X-Tenant', b.slug)
       .expect(200);
     await http().get('/api/catalog').set('X-Tenant', b.slug).expect(200);
@@ -407,7 +407,7 @@ describe('Plans and billing (integration)', () => {
     await http().get('/api/bookings').set(b.as).expect(200);
     await http().get('/api/catalog').set('X-Tenant', b.slug).expect(200);
     await http()
-      .get(`/api/availability?date=2027-03-24&serviceIds=${b.serviceId}`)
+      .get(`/api/availability?date=2999-01-09&serviceIds=${b.serviceId}`)
       .set('X-Tenant', b.slug)
       .expect(200);
     const token = (first.body as { cancelToken: string }).cancelToken;
@@ -463,7 +463,7 @@ describe('Plans and billing (integration)', () => {
     await http().get('/api/bookings').set(b.as).expect(200);
     await http().get('/api/catalog').set('X-Tenant', b.slug).expect(200);
     await http()
-      .get(`/api/availability?date=2027-03-24&serviceIds=${b.serviceId}`)
+      .get(`/api/availability?date=2999-01-09&serviceIds=${b.serviceId}`)
       .set('X-Tenant', b.slug)
       .expect(200);
     // Paying again brings it back.
