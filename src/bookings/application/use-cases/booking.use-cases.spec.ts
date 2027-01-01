@@ -968,3 +968,95 @@ describe('a day of 30-minute blocks (spec 54)', () => {
     expect((await app.repository.findById(booking.id))?.time).toBe('10:00');
   });
 });
+
+describe('services by the hour (spec 56)', () => {
+  const van = (duration?: number, overrides = {}) =>
+    input({ services: [{ id: 'van', duration }], ...overrides });
+
+  it('books the chosen hours at their price, whatever price the client sends', async () => {
+    const app = buildBookings();
+    const { booking } = value(
+      await app.create.execute(
+        van(undefined, {
+          services: [{ id: 'van', duration: 180, price: 1 } as never],
+        }),
+      ),
+    );
+    expect(booking).toMatchObject({
+      services: [{ id: 'van', name: 'Van', price: 30000, duration: 180 }],
+      totalPrice: 30000,
+      totalDuration: 180,
+      slots: ['10:00', '10:30', '11:00', '11:30', '12:00', '12:30'],
+    });
+  });
+
+  it.each([
+    [undefined, 'debes elegir cuántas horas quieres reservar'],
+    [90, 'Van se reserva de 2 h a 8 h, de a media hora'],
+    [510, 'Van se reserva de 2 h a 8 h, de a media hora'],
+  ])('refuses %p minutes and stores nothing', async (duration, message) => {
+    const app = buildBookings();
+    expect(failure(await app.create.execute(van(duration))).message).toBe(
+      `Error de validación: ${message}`,
+    );
+    expect(value(await app.list.execute())).toEqual([]);
+  });
+
+  it('books against the location, and says what is wrong with the hours', async () => {
+    const app = buildBookings();
+    const sala = (duration?: number) =>
+      input({ services: [{ id: 'sala', duration }], professional: null });
+
+    expect(failure(await app.create.execute(sala())).message).toContain(
+      'debes elegir cuántas horas',
+    );
+    const { booking } = value(await app.create.execute(sala(90)));
+    expect(booking).toMatchObject({ professional: null, totalPrice: 4500 });
+  });
+
+  it('checks the slot for the chosen hours', async () => {
+    const app = buildBookings();
+    value(await app.create.execute(input({ time: '12:00' })));
+    const check = async (duration: number) =>
+      value(
+        await app.checkSlot.execute({
+          date: '2026-03-25',
+          time: '10:00',
+          professionalId: 'alex',
+          serviceIds: ['van'],
+          duration,
+        }),
+      ).available;
+    expect(await check(120)).toBe(true);
+    expect(await check(150)).toBe(false);
+  });
+
+  it('keeps the hours when the booking moves, and changes them when asked', async () => {
+    const app = buildBookings();
+    const { booking } = value(await app.create.execute(van(180)));
+
+    expect(
+      value(await app.update.execute(booking.id, { date: '2026-03-26' })),
+    ).toMatchObject({ date: '2026-03-26', totalDuration: 180 });
+    expect(
+      value(
+        await app.update.execute(booking.id, {
+          services: [{ id: 'van', duration: 240 }],
+        }),
+      ),
+    ).toMatchObject({ totalDuration: 240, totalPrice: 40000 });
+  });
+
+  it('still takes the whole stored services of a fixed booking in an edit', async () => {
+    const app = buildBookings();
+    const { booking } = value(await app.create.execute(input()));
+    expect(
+      value(
+        await app.update.execute(booking.id, {
+          services: booking.services,
+          time: '12:00',
+        }),
+      ),
+    ).toMatchObject({ time: '12:00', totalDuration: 60 });
+  });
+});

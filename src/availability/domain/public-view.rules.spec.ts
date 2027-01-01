@@ -1,8 +1,4 @@
-import {
-  LocationSummary,
-  OfferedService,
-  PublishedService,
-} from './availability';
+import { LocationSummary, PublishedService } from './availability';
 import {
   addDays,
   pickLocation,
@@ -12,9 +8,9 @@ import {
   publishedServices,
 } from './public-view.rules';
 
-const services: OfferedService[] = [
-  { id: 'a', name: 'A', duration: 30 },
-  { id: 'b', name: 'B', duration: 60 },
+const services: PublishedService[] = [
+  { id: 'a', name: 'A', duration: 30, pricing: 'fixed' },
+  { id: 'b', name: 'B', duration: 60, pricing: 'hourly' },
 ];
 
 describe('addDays / publicDates', () => {
@@ -44,8 +40,8 @@ describe('publishedServices', () => {
     expect(publishedServices(services, [])).toEqual([]);
   });
 
-  it('answers id, name and duration only', () => {
-    const extra = [{ id: 'a', name: 'A', duration: 30, price: 9 }];
+  it('answers id, name, duration and pricing only', () => {
+    const extra = [{ ...services[0], price: 9 }];
     expect(publishedServices(extra, null)).toEqual([services[0]]);
   });
 });

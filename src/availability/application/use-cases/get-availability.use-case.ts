@@ -21,6 +21,8 @@ export interface GetAvailabilityCommand {
   serviceIds: string[];
   /** The default location (the oldest active) when omitted. */
   locationId?: string;
+  /** Minutes of a service by the hour (spec 56); its minimum when omitted. */
+  duration?: number;
 }
 
 /**
@@ -31,8 +33,8 @@ export interface GetAvailabilityCommand {
  * Err(ServiceSelectionFailed) for an empty, repeated or unknown service id. A
  * closed day never asks for bookings.
  *
- * A good answer is kept for a short time per business, date, services and
- * location (spec 22); whatever changes the answer invalidates the cache. Errors
+ * A good answer is kept for a short time per business, date, services,
+ * duration and location (spec 22); whatever changes the answer invalidates the cache. Errors
  * are never cached. The cache is optional so the use case works without one.
  */
 @Injectable()
@@ -68,6 +70,7 @@ export class GetAvailabilityUseCase {
     const selection = await this.catalog.resolveServices(
       command.serviceIds,
       location.value.id,
+      command.duration ?? 'minimum',
     );
     if (!selection.ok) return selection;
 

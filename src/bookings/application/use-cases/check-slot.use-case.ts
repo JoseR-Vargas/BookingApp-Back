@@ -13,6 +13,8 @@ export interface CheckSlotInput {
   /** Services without professional are not available with one. */
   professionalId?: string;
   serviceIds: string[];
+  /** Minutes of a service by the hour (spec 56). */
+  duration?: number;
   /** Without it the default location is used. */
   locationId?: string;
 }
@@ -30,6 +32,7 @@ export class CheckSlotUseCase {
   ): Promise<Result<{ available: boolean }>> {
     const selection = await this.catalog.resolveServices(
       Array.isArray(input.serviceIds) ? input.serviceIds : [],
+      input.duration,
     );
     if (!selection.ok) return selection;
 

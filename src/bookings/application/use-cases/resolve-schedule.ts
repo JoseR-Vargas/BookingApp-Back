@@ -1,4 +1,5 @@
 import { Result, err, ok } from '../../../shared/domain/result';
+import { RequestedDuration } from '../../../shared/domain/service-pricing';
 import { BookedService, Booking, BookingPlace } from '../../domain/booking';
 import {
   SelectedServices,
@@ -17,6 +18,8 @@ import { BookingReader } from '../ports/booking.reader';
 
 export interface ScheduleRequest {
   serviceIds: string[];
+  /** The time of a service by the hour (spec 56). */
+  duration?: RequestedDuration;
   /** Refused by services without professional. */
   professionalId?: string;
   date: string;
@@ -71,7 +74,10 @@ export async function resolveSchedule(
   request: ScheduleRequest,
   excludeId?: string,
 ): Promise<Result<ResolvedSchedule>> {
-  const selection = await catalog.resolveServices(request.serviceIds);
+  const selection = await catalog.resolveServices(
+    request.serviceIds,
+    request.duration,
+  );
   if (!selection.ok) return selection;
 
   const assigned = await resolveProfessional(catalog, request, selection.value);

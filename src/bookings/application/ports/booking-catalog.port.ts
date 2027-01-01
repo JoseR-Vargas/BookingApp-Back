@@ -1,4 +1,5 @@
 import type { Result } from '../../../shared/domain/result';
+import type { RequestedDuration } from '../../../shared/domain/service-pricing';
 import type { WeeklySchedule } from '../../../shared/domain/schedule/schedule';
 import type { BookingPlace } from '../../domain/booking';
 import type { SelectedServices } from '../../domain/booking.rules';
@@ -25,10 +26,12 @@ export interface BookingCatalog {
   getSchedule(locationId: string): Promise<Result<WeeklySchedule>>;
   /**
    * The services of the ids, back to back. Err for an empty, repeated or
-   * unknown id. `professionals` are the ids that offer every service.
+   * unknown id or a `duration` they do not take. A service by the hour comes
+   * with the chosen time and its price (spec 56). `professionals` are the ids that offer every service.
    */
   resolveServices(
     serviceIds: string[],
+    duration?: RequestedDuration,
   ): Promise<Result<SelectedServices & { professionals: string[] }>>;
   /** An active professional, or null. */
   findProfessional(id: string): Promise<CatalogProfessional | null>;

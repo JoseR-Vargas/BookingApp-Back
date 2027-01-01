@@ -24,6 +24,9 @@ export class ProfessionalNotTaken extends InvalidBooking {
 /** Services with and without professional in one booking (spec 52). */
 export class MixedServices extends InvalidBooking {}
 
+/** The time asked for does not fit the services (spec 56). */
+export class InvalidDuration extends InvalidBooking {}
+
 /**
  * The professional (or the location, for a booking without one) already has a
  * booking in one of the blocks. It stays a

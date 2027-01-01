@@ -57,7 +57,11 @@ export class AvailabilityService {
       throw new LocationNotFoundError(error.locationId);
     }
     if (error instanceof ServiceSelectionFailed) {
-      throw new ServiceSelectionError(error.failure, error.serviceId);
+      throw new ServiceSelectionError(
+        error.failure,
+        error.serviceId,
+        error.detail,
+      );
     }
     throw error;
   }

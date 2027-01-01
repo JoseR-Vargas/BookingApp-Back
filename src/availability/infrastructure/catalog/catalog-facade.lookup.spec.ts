@@ -87,7 +87,7 @@ describe('CatalogFacadeLookup', () => {
     });
   });
 
-  it('answers the active services as id, name and duration', async () => {
+  it('answers the active services as id, name, duration and pricing', async () => {
     fake.serviceModel.docs.find((d) => d.id === 'sesion-expres')!.active =
       false;
 
@@ -98,7 +98,12 @@ describe('CatalogFacadeLookup', () => {
       'servicio-basico',
       'servicio-premium',
     ]);
-    expect(Object.keys(services[0])).toEqual(['id', 'name', 'duration']);
+    expect(Object.keys(services[0])).toEqual([
+      'id',
+      'name',
+      'duration',
+      'pricing',
+    ]);
   });
 
   it('lets an unexpected failure through (it is a 500, not a business failure)', async () => {

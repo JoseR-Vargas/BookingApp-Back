@@ -1,8 +1,9 @@
 import type { Result } from '../../../shared/domain/result';
+import type { RequestedDuration } from '../../../shared/domain/service-pricing';
 import type {
   AvailabilityLocation,
   LocationSummary,
-  OfferedService,
+  PublishedService,
   PublicSettings,
   ServiceSelection,
 } from '../../domain/availability';
@@ -23,11 +24,12 @@ export interface CatalogLookup {
   /**
    * The services of the ids, back to back, and the professionals of that
    * location who offer all of them. Err(ServiceSelectionFailed) for an empty,
-   * repeated or unknown id; Err(LocationNotFound) for an unknown location.
+   * repeated or unknown id or a duration they do not take; Err(LocationNotFound) for an unknown location.
    */
   resolveServices(
     serviceIds: string[],
     locationId: string,
+    duration?: RequestedDuration,
   ): Promise<Result<ServiceSelection>>;
 
   /** Active locations, oldest first (the first is the default). */
@@ -37,7 +39,7 @@ export interface CatalogLookup {
   getPublicSettings(): Promise<PublicSettings>;
 
   /** Active services, the ones the public page may publish. */
-  getActiveServices(): Promise<OfferedService[]>;
+  getActiveServices(): Promise<PublishedService[]>;
 }
 
 export const CATALOG_LOOKUP = Symbol('CATALOG_LOOKUP');

@@ -124,6 +124,7 @@ describe('GetPublicAvailabilityUseCase', () => {
       id: 'consulta-inicial',
       name: 'Consulta Inicial',
       duration: 30,
+      pricing: 'fixed',
     });
   });
 

@@ -44,8 +44,9 @@ export class UpdateBookingUseCase {
 
       // Other services, and nobody named for them: the stored professional
       // stays only if the new services take one.
+      const duration = { kept: target.duration };
       const services = plan.inheritsProfessional
-        ? await this.catalog.resolveServices(target.serviceIds)
+        ? await this.catalog.resolveServices(target.serviceIds, duration)
         : null;
       const drops = services?.ok && services.value.mode === 'location';
 
@@ -54,6 +55,7 @@ export class UpdateBookingUseCase {
         this.reader,
         {
           serviceIds: target.serviceIds,
+          duration,
           professionalId: drops ? undefined : target.professionalId,
           date: target.date,
           time: target.time,

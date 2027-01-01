@@ -1,4 +1,5 @@
 import type { BookingMode } from '../../shared/domain/booking-mode';
+import type { ServicePricing } from '../../shared/domain/service-pricing';
 import type {
   OpenHours,
   WeeklySchedule,
@@ -11,8 +12,10 @@ export interface OfferedService {
   duration: number;
 }
 
-/** A service the public page may publish (same shape as an offered one). */
-export type PublishedService = OfferedService;
+/** A service the public page may publish; by the hour, `duration` is the minimum. */
+export interface PublishedService extends OfferedService {
+  pricing: ServicePricing;
+}
 
 export interface OfferedProfessional {
   id: string;

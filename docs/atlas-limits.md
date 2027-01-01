@@ -21,7 +21,7 @@ Tests that hammer the public routes (e2e) raise `PUBLIC_RATE_LIMIT_PER_MINUTE`.
 
 `GetAvailabilityUseCase` keeps each good answer for 60 s in the memory of the
 process (`AvailabilityCache` port, `InMemoryAvailabilityCache`). The key is
-**business + date + service ids (in order) + location**; entries are never shared
+**business + date + service ids (in order) + location + chosen duration**; entries are never shared
 between businesses. Errors are never cached. The HTTP response does not change.
 
 Invalidation is per business and happens after every write of the bookings

@@ -14,12 +14,14 @@ import { BookingPlace, CreatedBooking } from '../../domain/booking';
 import {
   BlockAlreadyTaken,
   InvalidBooking,
+  InvalidDuration,
   MixedServices,
   ProfessionalNotTaken,
   TrialLimitReached,
 } from '../../domain/booking.errors';
 import {
   BookingRequest,
+  durationOf,
   requireBookingFields,
   serviceIdsOf,
 } from '../../domain/booking.rules';
@@ -41,7 +43,8 @@ export interface CreateBookingInput extends BookingRequest {
     email?: string;
     phone?: string;
   } | null;
-  services?: { id?: string }[] | null;
+  /** `duration`: minutes, only for a service by the hour (spec 56). */
+  services?: { id?: string; duration?: number }[] | null;
   professional?: { id?: string; name?: string } | null;
   /** Only `id` is trusted; the name comes from the catalog. */
   location?: { id?: unknown } | null;
@@ -101,6 +104,7 @@ export class CreateBookingUseCase {
 
     const resolved = await resolveSchedule(this.catalog, this.reader, {
       serviceIds: serviceIdsOf(input.services),
+      duration: durationOf(input.services),
       professionalId: input.professional?.id,
       date: input.date!,
       time: input.time!,
@@ -134,8 +138,8 @@ export class CreateBookingUseCase {
   /**
    * Whose agenda the request takes. Only a request without professional asks
    * the catalog: its services may not need one (spec 52). A selection that
-   * cannot be resolved needs one, except for a mix of both kinds, whose own
-   * message explains more.
+   * cannot be resolved needs one, except for a mix of both kinds or a
+   * wrong duration, whose own messages explain more.
    */
   private async requestedMode(
     input: CreateBookingInput,
@@ -144,9 +148,13 @@ export class CreateBookingUseCase {
     if (input.professional?.id || !input.date || !input.time) {
       return ok('professional');
     }
-    const selection = await this.catalog.resolveServices(serviceIds);
+    const selection = await this.catalog.resolveServices(
+      serviceIds,
+      durationOf(input.services),
+    );
     if (selection.ok) return ok(selection.value.mode);
-    return selection.error instanceof MixedServices
+    return selection.error instanceof MixedServices ||
+      selection.error instanceof InvalidDuration
       ? selection
       : ok('professional');
   }

@@ -91,6 +91,24 @@ combina con servicios con profesional.`
   `null`. Whoever reads the `bookings` collection without the mapper must skip those ids
   (`isLocationAgenda`).
 
+## Services by the hour (spec 56)
+
+A service has `pricing: 'fixed' | 'hourly'` (absent in the store = `fixed`). With `hourly`, `price`
+is the price of ONE hour, `duration` the minimum and `maxDuration` the maximum, in minutes and in
+steps of 30. The client chooses the time and the service is always booked alone.
+
+| Request | Field | Without it |
+| --- | --- | --- |
+| `GET /api/availability` | `duration` | the minimum |
+| `POST /api/bookings/availability` | `duration` | `400` |
+| `POST /api/bookings` | `services[].duration` | `400` |
+| `PATCH /api/bookings/:id` | `services[].duration` | without `services`, the stored time is kept |
+
+The booking stores the chosen `duration` and the price of those hours:
+`Math.round(price * duration / 60)`. A `duration` for a service of fixed price is a `400`, except in
+`PATCH`, where it is ignored as before. An edit that changes the schedule uses the current price and
+limits of the catalog.
+
 ## Locations in availability and bookings
 
 - `GET /api/availability?date&serviceIds[&locationId]`: without `locationId` the default

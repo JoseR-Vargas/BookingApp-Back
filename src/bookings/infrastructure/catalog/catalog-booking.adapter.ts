@@ -6,6 +6,7 @@
 import { Injectable } from '@nestjs/common';
 import { Result, err, ok } from '../../../shared/domain/result';
 import { DomainError } from '../../../shared/domain/domain-error';
+import { RequestedDuration } from '../../../shared/domain/service-pricing';
 import { WeeklySchedule } from '../../../shared/domain/schedule/schedule';
 import { CatalogService } from '../../../catalog/catalog.service';
 import { LocationNotFoundError } from '../../../catalog/locations';
@@ -15,7 +16,11 @@ import {
   CatalogProfessional,
 } from '../../application/ports/booking-catalog.port';
 import { BookingPlace } from '../../domain/booking';
-import { InvalidBooking, MixedServices } from '../../domain/booking.errors';
+import {
+  InvalidBooking,
+  InvalidDuration,
+  MixedServices,
+} from '../../domain/booking.errors';
 import { SelectedServices } from '../../domain/booking.rules';
 
 /** The message the API has always sent for a location that does not exist. */
@@ -58,9 +63,14 @@ export class CatalogBookingAdapter implements BookingCatalog {
 
   async resolveServices(
     serviceIds: string[],
+    duration?: RequestedDuration,
   ): Promise<Result<SelectedServices & { professionals: string[] }>> {
     try {
-      const selection = await this.catalog.resolveServices(serviceIds);
+      const selection = await this.catalog.resolveServices(
+        serviceIds,
+        undefined,
+        duration,
+      );
       return ok({
         mode: selection.mode,
         services: selection.services.map((service) => ({
@@ -78,9 +88,12 @@ export class CatalogBookingAdapter implements BookingCatalog {
       });
     } catch (error) {
       if (error instanceof ServiceSelectionError) {
+        if (error.failure === 'mixed') {
+          return err(new MixedServices(error.message));
+        }
         return err(
-          error.failure === 'mixed'
-            ? new MixedServices(error.message)
+          error.failure === 'duration'
+            ? new InvalidDuration(error.message)
             : new InvalidBooking(error.message),
         );
       }

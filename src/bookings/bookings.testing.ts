@@ -4,10 +4,15 @@
  * tokens and a clock that answers a given moment.
  */
 import { BusinessClock } from '../availability/application/ports/business-clock.port';
+import { chooseDuration } from '../catalog/domain/service-duration.rules';
 import { SEED_SCHEDULE } from '../catalog/domain/seed-schedule';
 import { CLOCK, Clock } from '../shared/application/clock.port';
 import { bookingModeOf } from '../shared/domain/booking-mode';
 import { err, ok } from '../shared/domain/result';
+import {
+  RequestedDuration,
+  ServicePricing,
+} from '../shared/domain/service-pricing';
 import { WeeklySchedule } from '../shared/domain/schedule/schedule';
 import {
   BookingCatalog,
@@ -17,7 +22,11 @@ import { BookingNotifier } from './application/ports/booking-notifier.port';
 import { CancelTokens } from './application/ports/cancel-tokens.port';
 import { TrialGate } from './application/ports/trial-gate.port';
 import { Booking, BookingPlace } from './domain/booking';
-import { InvalidBooking, MixedServices } from './domain/booking.errors';
+import {
+  InvalidBooking,
+  InvalidDuration,
+  MixedServices,
+} from './domain/booking.errors';
 import { SelectedService } from './domain/booking.rules';
 import { InMemoryBookingRepository } from './infrastructure/persistence/in-memory/in-memory-booking.repository';
 import { InMemoryBookingStatistics } from './infrastructure/persistence/in-memory/in-memory-booking-statistics';
@@ -32,7 +41,12 @@ import { CancelBookingByTokenUseCase } from './application/use-cases/cancel-book
 import { CheckSlotUseCase } from './application/use-cases/check-slot.use-case';
 import { GetStatisticsUseCase } from './application/use-cases/get-statistics.use-case';
 
-export const SERVICES: SelectedService[] = [
+type CatalogService = SelectedService & {
+  pricing?: ServicePricing;
+  maxDuration?: number;
+};
+
+export const SERVICES: CatalogService[] = [
   {
     id: 'corte',
     name: 'Corte',
@@ -60,6 +74,25 @@ export const SERVICES: SelectedService[] = [
     name: 'Cancha',
     price: 5000,
     duration: 60,
+    professionals: [],
+  },
+  // By the hour, from 2 to 8 hours (spec 56).
+  {
+    id: 'van',
+    name: 'Van',
+    price: 10000,
+    duration: 120,
+    pricing: 'hourly',
+    maxDuration: 480,
+    professionals: ['alex'],
+  },
+  {
+    id: 'sala',
+    name: 'Sala',
+    price: 3000,
+    duration: 60,
+    pricing: 'hourly',
+    maxDuration: 240,
     professionals: [],
   },
 ];
@@ -116,7 +149,7 @@ export class FakeBookingCatalog implements BookingCatalog {
     );
   }
 
-  resolveServices(serviceIds: string[]) {
+  resolveServices(serviceIds: string[], duration?: RequestedDuration) {
     this.count('resolveServices');
     if (serviceIds.length === 0) {
       return Promise.resolve(
@@ -124,7 +157,7 @@ export class FakeBookingCatalog implements BookingCatalog {
       );
     }
     const seen = new Set<string>();
-    const services: SelectedService[] = [];
+    const picked: CatalogService[] = [];
     for (const id of serviceIds) {
       if (seen.has(id)) {
         return Promise.resolve(
@@ -138,8 +171,13 @@ export class FakeBookingCatalog implements BookingCatalog {
           err(new InvalidBooking(`el servicio ${id} no existe`)),
         );
       }
-      services.push(service);
+      picked.push(service);
     }
+    const timed = chooseDuration(picked, duration);
+    if (!timed.ok) {
+      return Promise.resolve(err(new InvalidDuration(timed.error.message)));
+    }
+    const services = timed.value;
     const modes = new Set(services.map(bookingModeOf));
     if (modes.size > 1) {
       return Promise.resolve(

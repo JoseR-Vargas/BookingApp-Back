@@ -14,6 +14,8 @@ export interface AvailabilityQuery {
   date: string;
   serviceIds: string[];
   locationId?: string;
+  /** NaN when it is not a number: no service takes it. */
+  duration?: number;
 }
 
 /** A query string value that is a non-blank string, trimmed; anything else is absent. */
@@ -42,20 +44,26 @@ export function parseAvailabilityQuery(
   date: unknown,
   serviceIds: unknown,
   locationId: unknown,
+  duration?: unknown,
 ): Result<AvailabilityQuery, InvalidDate | InvalidServiceIds> {
   const checked = checkDate(date);
   if (!checked.ok) return checked;
   const ids = parseServiceIds(serviceIds);
   if (!ids.ok) return ids;
+  const minutes = cleanQueryValue(duration);
   return ok({
     date: date as string,
     serviceIds: ids.value,
     locationId: cleanQueryValue(locationId),
+    ...(minutes !== undefined && { duration: Number(minutes) }),
   });
 }
 
 /** `?serviceIds=a,b,c`: 20 ids of at most 100 characters and their commas. */
 const MAX_SERVICE_IDS_LENGTH = 2000;
+
+/** Minutes of a day: '1440'. */
+const MAX_DURATION_LENGTH = 4;
 
 /**
  * The query of `GET /availability` as types and caps (spec 42): each value is one text or absent,
@@ -66,6 +74,7 @@ export const availabilityQuerySchema = z.object({
   date: text('YYYY-MM-DD'.length).optional(),
   serviceIds: text(MAX_SERVICE_IDS_LENGTH).optional(),
   locationId: text(MAX_ENTITY_ID_LENGTH).optional(),
+  duration: text(MAX_DURATION_LENGTH).optional(),
 });
 
 /** The query of `GET /public-availability` (spec 42). */

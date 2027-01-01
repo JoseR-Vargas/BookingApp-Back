@@ -17,11 +17,13 @@ export class AvailabilityController {
 
   @Get()
   async get(@Query() raw: unknown): Promise<LocatedAvailability> {
-    const { date, serviceIds, locationId } = parseInput(
+    const { date, serviceIds, locationId, duration } = parseInput(
       availabilityQuerySchema,
       raw,
     );
-    const query = respond(parseAvailabilityQuery(date, serviceIds, locationId));
+    const query = respond(
+      parseAvailabilityQuery(date, serviceIds, locationId, duration),
+    );
     return respond(await this.getAvailability.execute(query));
   }
 }
