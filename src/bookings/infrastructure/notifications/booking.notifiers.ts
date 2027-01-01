@@ -86,3 +86,23 @@ export class CompositeBookingNotifier implements BookingNotifier {
     }
   }
 }
+
+/**
+ * Lets the answer leave before the notifications end: the client does not wait
+ * for the email. `inner` must not fail, as the composite promises.
+ */
+@Injectable()
+export class BackgroundBookingNotifier implements BookingNotifier {
+  constructor(
+    private readonly inner: BookingNotifier,
+    private readonly runInBackground: (task: Promise<void>) => Promise<void>,
+  ) {}
+
+  created(booking: Booking, cancelToken: string): Promise<void> {
+    return this.runInBackground(this.inner.created(booking, cancelToken));
+  }
+
+  cancelled(booking: Booking): Promise<void> {
+    return this.runInBackground(this.inner.cancelled(booking));
+  }
+}

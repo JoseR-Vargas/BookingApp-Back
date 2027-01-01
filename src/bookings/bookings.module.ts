@@ -2,6 +2,7 @@
 // Composition root of the bookings module: every port is bound to its adapter here, and nothing
 // else in the module knows which implementation it got.
 
+import { runInBackground } from '../shared/infrastructure/run-in-background';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { BOOKING_ACTIVITY_READER } from './application/ports/booking-activity.reader';
@@ -30,6 +31,7 @@ import { BookingsGateway } from './bookings.gateway';
 import { NodeCancelTokens } from './infrastructure/crypto/node-cancel-tokens';
 import { BookingsController } from './infrastructure/http/bookings.controller';
 import {
+  BackgroundBookingNotifier,
   CompositeBookingNotifier,
   EmailBookingNotifier,
   SocketBookingNotifier,
@@ -113,7 +115,10 @@ import { CatalogModule } from '../catalog/catalog.module';
       useFactory: (gateway: BookingsGateway, email: EmailService) => {
         const socket = new SocketBookingNotifier(gateway);
         const mail = new EmailBookingNotifier(email);
-        return new CompositeBookingNotifier([socket, mail]);
+        return new BackgroundBookingNotifier(
+          new CompositeBookingNotifier([socket, mail]),
+          runInBackground,
+        );
       },
       inject: [BookingsGateway, EmailService],
     },
