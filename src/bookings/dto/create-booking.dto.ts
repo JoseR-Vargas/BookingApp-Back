@@ -14,10 +14,11 @@ export class CreateBookingDto {
    */
   services: { id: string }[];
 
-  professional: {
+  /** Absent for services without professional. */
+  professional?: {
     id: string;
     name: string;
-  };
+  } | null;
 
   /**
    * Where the booking happens. Only `id` is trusted; the name comes from the

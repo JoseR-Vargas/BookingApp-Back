@@ -224,15 +224,18 @@ describe('Bookings HTTP input validation', () => {
         check({ locationId: { $gt: '' } }),
         ['locationId'],
       ],
-      [
-        'a missing professional',
-        check({ professionalId: undefined }),
-        ['professionalId'],
-      ],
     ])('answers 400 for %s', async (_name, body, fields) => {
       const res = await http().post('/api/bookings/availability').send(body);
       expect(res.status).toBe(400);
       expect(res.body).toEqual(INVALID(fields));
+    });
+
+    it('answers 400 for a missing professional when the service needs one', async () => {
+      const res = await http()
+        .post('/api/bookings/availability')
+        .send(check({ professionalId: undefined }));
+      expect(res.status).toBe(400);
+      expect(res.body.message).toBe('Profesional es requerido');
     });
   });
 

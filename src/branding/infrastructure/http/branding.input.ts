@@ -1,5 +1,7 @@
+import { z } from 'zod';
 import { SaveLogoCommand } from '../../application/use-cases/save-logo.use-case';
 import { BrandingDraft } from '../../domain/branding.rules';
+import { HOME_CARD_COUNT, HomeTextsDraft } from '../../domain/home-texts.rules';
 import {
   BRANDING_MESSAGES,
   InvalidBrandingError,
@@ -32,6 +34,32 @@ export function parseBrandingInput(body: unknown): BrandingDraft {
     businessName: body.businessName,
     colors: isObject(body.colors) ? body.colors : {},
   };
+}
+
+const homeText = z.string().nullish();
+
+const homeTextsSchema = z.object({
+  heroEyebrow: homeText,
+  heroTitle: homeText,
+  heroSubtitle: homeText,
+  reserveButton: homeText,
+  servicesTitle: homeText,
+  servicesSubtitle: homeText,
+  cards: z
+    .array(z.object({ title: homeText, text: homeText }))
+    .max(HOME_CARD_COUNT)
+    .nullish(),
+  servicesButton: homeText,
+  footerTagline: homeText,
+});
+
+/** Body of `PUT /admin/branding/home-texts`: all the texts; lengths are a domain rule. */
+export function parseHomeTextsInput(body: unknown): HomeTextsDraft {
+  const parsed = homeTextsSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new InvalidBrandingError(BRANDING_MESSAGES.invalidHomeTexts);
+  }
+  return parsed.data;
 }
 
 /**

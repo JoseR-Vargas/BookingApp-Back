@@ -15,6 +15,7 @@ import {
   resolveWindow,
   serviceIdsOf,
   windowSlotsFor,
+  SelectedServices,
 } from './booking.rules';
 
 const request = (overrides: Record<string, unknown> = {}) => ({
@@ -78,7 +79,8 @@ describe('serviceIdsOf', () => {
 });
 
 describe('checkProfessional', () => {
-  const selection = {
+  const selection: SelectedServices = {
+    mode: 'professional',
     services: [
       {
         id: 's1',

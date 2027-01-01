@@ -1,3 +1,4 @@
+import { BookingMode, bookingModeOf } from '../../shared/domain/booking-mode';
 import { Result, err, ok } from '../../shared/domain/result';
 import { ServiceSelectionFailedError } from './catalog.errors';
 import { Professional } from './professional';
@@ -6,6 +7,8 @@ import { Service } from './service';
 
 /** A validated set of catalog services performed back-to-back. */
 export interface ServiceSelection {
+  /** Whose agenda the services are booked in. */
+  mode: BookingMode;
   /** Services in the order the client picked them. */
   services: Service[];
   /** Professionals that offer every selected service. */
@@ -45,6 +48,16 @@ export function pickServices(
   return ok(services);
 }
 
+/** Services with and without professional are never booked together (spec 52). */
+export function checkCombinable(
+  services: Service[],
+): Result<Service[], ServiceSelectionFailedError> {
+  const modes = new Set(services.map(bookingModeOf));
+  return modes.size > 1
+    ? err(new ServiceSelectionFailedError('mixed'))
+    : ok(services);
+}
+
 /** Where the selection is for: only the professionals working there are offered. */
 export interface SelectionLocation {
   locationId: string;
@@ -61,9 +74,11 @@ export function buildServiceSelection(
   activeProfessionals: readonly Professional[],
   location?: SelectionLocation,
 ): ServiceSelection {
+  const mode = bookingModeOf(services[0]);
   return {
+    mode,
     services,
-    professionals: activeProfessionals
+    professionals: (mode === 'location' ? [] : activeProfessionals)
       .filter((professional) =>
         services.every((s) => s.professionals.includes(professional.id)),
       )

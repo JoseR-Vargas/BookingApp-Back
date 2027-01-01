@@ -22,10 +22,13 @@ export function toBookingJson(booking: Booking): Json {
     services: booking.services,
     totalPrice: booking.totalPrice,
     totalDuration: booking.totalDuration,
-    professional: withKey(
-      { ...booking.professional },
-      booking.storage?.professionalKey,
-    ),
+    professional:
+      booking.professional === null
+        ? null
+        : withKey(
+            { ...booking.professional },
+            booking.storage?.professionalKey,
+          ),
     location: booking.location,
     date: booking.date,
     time: booking.time,

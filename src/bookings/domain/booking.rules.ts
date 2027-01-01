@@ -1,3 +1,4 @@
+import { BookingMode } from '../../shared/domain/booking-mode';
 import { Result, err, ok } from '../../shared/domain/result';
 import type { WeeklySchedule } from '../../shared/domain/schedule/schedule';
 import {
@@ -31,11 +32,12 @@ export interface BookingRequest {
 /** The first missing required field, in the order the client is told about them. */
 export function requireBookingFields(
   request: BookingRequest,
+  mode: BookingMode = 'professional',
 ): Result<void, MissingBookingData> {
   if (!request.date || !request.time) {
     return err(new MissingBookingData('Fecha y hora son requeridas'));
   }
-  if (!request.professional?.id) {
+  if (mode === 'professional' && !request.professional?.id) {
     return err(new MissingBookingData('Profesional es requerido'));
   }
   if (!request.client?.name || !request.client?.phone) {
@@ -57,6 +59,7 @@ export interface SelectedService extends BookedService {
 }
 
 export interface SelectedServices {
+  mode: BookingMode;
   services: SelectedService[];
   totalPrice: number;
   totalDuration: number;
@@ -163,7 +166,7 @@ export function resolveWindow(
 export function checkBlocksFree(
   slots: string[],
   occupied: Set<string>,
-  professionalName: string,
+  professionalName: string | undefined,
   date: string,
   time: string,
 ): Result<void, BlockAlreadyTaken> {
@@ -207,6 +210,8 @@ export interface UpdatePlan {
   };
   /** The schedule changed, or a cancelled booking comes back: the block must be resolved again. */
   resolveSchedule: boolean;
+  /** The services change and the request names no professional for them. */
+  inheritsProfessional: boolean;
 }
 
 /**
@@ -233,10 +238,11 @@ export function planUpdate(
     time: request.time ?? current.time,
     status: request.status ?? current.status,
   };
+  const servicesChanged = target.serviceIds.join() !== currentServiceIds.join();
   const scheduleChanged =
+    servicesChanged ||
     target.date !== current.date ||
     target.time !== current.time ||
-    target.serviceIds.join() !== currentServiceIds.join() ||
     target.professionalId !== current.professional?.id;
   const reactivated =
     current.status === CANCELLED && target.status !== CANCELLED;
@@ -246,5 +252,6 @@ export function planUpdate(
     target,
     resolveSchedule:
       target.status !== CANCELLED && (scheduleChanged || reactivated),
+    inheritsProfessional: servicesChanged && !request.professional?.id,
   };
 }

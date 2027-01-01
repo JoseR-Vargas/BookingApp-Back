@@ -10,6 +10,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import { Connection, Types } from 'mongoose';
+import { isLocationAgenda } from '../../../../availability/domain/availability';
 import { unscoped } from '../../../../shared/infrastructure/tenancy/unscoped';
 import { Period } from '../../../domain/period.rules';
 import {
@@ -128,7 +129,10 @@ export class MongoPlatformUsageReader implements PlatformUsageReader {
       locations?: IdGroup[];
     };
     return {
-      professionals: toEntries(facet.professionals),
+      // The agenda of a location is not a professional (spec 52).
+      professionals: toEntries(
+        facet.professionals?.filter(({ _id }) => !isLocationAgenda(_id)),
+      ),
       services: toEntries(facet.services),
       locations: toEntries(facet.locations),
     };

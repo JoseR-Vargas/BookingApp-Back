@@ -75,6 +75,7 @@ describe('Branding HTTP contract (swap proof: in-memory adapter bound)', () => {
         businessName: null,
         colors: DEFAULT_COLORS,
         logoUrl: null,
+        homeTexts: {},
       });
     });
 
@@ -109,10 +110,57 @@ describe('Branding HTTP contract (swap proof: in-memory adapter bound)', () => {
     });
   });
 
+  describe('home texts (SPEC 53)', () => {
+    const put = (body: object) =>
+      server().put('/api/admin/branding/home-texts').set(auth).send(body);
+
+    it('saves what the admin wrote and publishes it, without the empty texts', async () => {
+      const saved = await put({
+        heroSubtitle: ' Canchas de pádel por hora ',
+        heroTitle: '  ',
+        unknown: 'x',
+      }).expect(200);
+      const homeTexts = { heroSubtitle: 'Canchas de pádel por hora' };
+      expect(bodyOf(saved).homeTexts).toEqual(homeTexts);
+
+      const read = await server().get('/api/branding').expect(200);
+      expect(bodyOf(read).homeTexts).toEqual(homeTexts);
+    });
+
+    it('replaces the whole object: a missing text goes back to the default', async () => {
+      await put({ heroTitle: 'Uno', footerTagline: 'Dos' }).expect(200);
+      const res = await put({ footerTagline: 'Dos' }).expect(200);
+      expect(bodyOf(res).homeTexts).toEqual({ footerTagline: 'Dos' });
+    });
+
+    it('answers 400 naming the text that is too long, and saves nothing', async () => {
+      const res = await put({ heroTitle: 'a'.repeat(61) }).expect(400);
+      expect(bodyOf(res).message).toBe(
+        '"Título" puede tener hasta 60 caracteres.',
+      );
+      expect(model.docs).toHaveLength(0);
+    });
+
+    it.each([
+      [{ heroTitle: 5 }],
+      [{ cards: 'x' }],
+      [{ cards: [null] }],
+      [{ cards: [{}, {}, {}, {}] }],
+      [[]],
+    ])('answers 400 to a wrong shape: %j', async (body) => {
+      const res = await put(body).expect(400);
+      expect(bodyOf(res).message).toBe(
+        'Los textos de la portada no son válidos.',
+      );
+      expect(model.docs).toHaveLength(0);
+    });
+  });
+
   describe('admin', () => {
     const routes: ['put' | 'delete', string][] = [
       ['put', '/api/admin/branding'],
       ['put', '/api/admin/branding/logo'],
+      ['put', '/api/admin/branding/home-texts'],
       ['delete', '/api/admin/branding/logo'],
     ];
 
@@ -146,6 +194,7 @@ describe('Branding HTTP contract (swap proof: in-memory adapter bound)', () => {
         businessName: 'Barbería Don Pepe',
         colors: COLORS,
         logoUrl: null,
+        homeTexts: {},
       });
 
       const withSecondary = await server()
@@ -275,6 +324,7 @@ describe('Branding HTTP contract (swap proof: in-memory adapter bound)', () => {
         businessName: 'Don Pepe',
         colors: COLORS,
         logoUrl: null,
+        homeTexts: {},
       });
       await server().get('/api/branding/logo').expect(404);
     });

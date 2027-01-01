@@ -7,6 +7,7 @@ describe('toPublicBranding', () => {
       businessName: null,
       colors: DEFAULT_COLORS,
       logoUrl: null,
+      homeTexts: {},
     });
   });
 

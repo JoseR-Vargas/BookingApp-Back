@@ -57,6 +57,7 @@ export class CatalogFacadeLookup implements CatalogLookup {
         locationId,
       );
       return ok({
+        mode: selection.mode,
         services: selection.services.map(({ id, name, duration }) => ({
           id,
           name,

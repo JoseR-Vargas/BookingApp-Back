@@ -14,8 +14,19 @@ export class InvalidBooking extends DomainError {
   }
 }
 
+/** A professional for services booked without one: never dropped in silence (spec 52). */
+export class ProfessionalNotTaken extends InvalidBooking {
+  constructor() {
+    super('el servicio se reserva sin profesional');
+  }
+}
+
+/** Services with and without professional in one booking (spec 52). */
+export class MixedServices extends InvalidBooking {}
+
 /**
- * The professional already has a booking in one of the blocks. It stays a
+ * The professional (or the location, for a booking without one) already has a
+ * booking in one of the blocks. It stays a
  * `validation` failure (HTTP 400), as it always was.
  */
 export class BlockAlreadyTaken extends DomainError {
@@ -26,7 +37,7 @@ export class BlockAlreadyTaken extends DomainError {
   ) {
     super(
       'validation',
-      `Ya existe una reserva para ${professionalName} el ${date} a las ${time}`,
+      `Ya existe una reserva${professionalName ? ` para ${professionalName}` : ''} el ${date} a las ${time}`,
     );
   }
 }

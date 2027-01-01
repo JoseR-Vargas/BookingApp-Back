@@ -23,12 +23,13 @@ export interface ServiceInput {
   active: boolean;
 }
 
+/** An empty list is a service booked against the location (spec 52). */
 const professionalIds = (
   value: unknown,
   field: string,
 ): FieldResult<string[]> => {
-  if (!Array.isArray(value) || value.length === 0) {
-    return fail(`${field} must be a non-empty array of professional ids`);
+  if (!Array.isArray(value)) {
+    return fail(`${field} must be an array of professional ids`);
   }
   const ids: string[] = [];
   for (const id of value) {

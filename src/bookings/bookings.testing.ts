@@ -6,6 +6,7 @@
 import { BusinessClock } from '../availability/application/ports/business-clock.port';
 import { SEED_SCHEDULE } from '../catalog/domain/seed-schedule';
 import { CLOCK, Clock } from '../shared/application/clock.port';
+import { bookingModeOf } from '../shared/domain/booking-mode';
 import { err, ok } from '../shared/domain/result';
 import { WeeklySchedule } from '../shared/domain/schedule/schedule';
 import {
@@ -16,7 +17,7 @@ import { BookingNotifier } from './application/ports/booking-notifier.port';
 import { CancelTokens } from './application/ports/cancel-tokens.port';
 import { TrialGate } from './application/ports/trial-gate.port';
 import { Booking, BookingPlace } from './domain/booking';
-import { InvalidBooking } from './domain/booking.errors';
+import { InvalidBooking, MixedServices } from './domain/booking.errors';
 import { SelectedService } from './domain/booking.rules';
 import { InMemoryBookingRepository } from './infrastructure/persistence/in-memory/in-memory-booking.repository';
 import { InMemoryBookingStatistics } from './infrastructure/persistence/in-memory/in-memory-booking-statistics';
@@ -52,6 +53,14 @@ export const SERVICES: SelectedService[] = [
     price: 3000,
     duration: 60,
     professionals: ['alex'],
+  },
+  // Booked against the location (spec 52).
+  {
+    id: 'cancha',
+    name: 'Cancha',
+    price: 5000,
+    duration: 60,
+    professionals: [],
   },
 ];
 
@@ -131,8 +140,19 @@ export class FakeBookingCatalog implements BookingCatalog {
       }
       services.push(service);
     }
+    const modes = new Set(services.map(bookingModeOf));
+    if (modes.size > 1) {
+      return Promise.resolve(
+        err(
+          new MixedServices(
+            'Este servicio se reserva aparte: no se combina con servicios con profesional.',
+          ),
+        ),
+      );
+    }
     return Promise.resolve(
       ok({
+        mode: bookingModeOf(services[0]),
         services,
         totalPrice: services.reduce((sum, { price }) => sum + price, 0),
         totalDuration: services.reduce(

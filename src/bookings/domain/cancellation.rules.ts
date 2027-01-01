@@ -110,7 +110,8 @@ export function foundByToken(
 export interface CancellationSummary {
   state: CancelState;
   services: { name: string }[];
-  professional: { name: string };
+  /** Null for a booking without professional (spec 52). */
+  professional: { name: string } | null;
   date: string;
   time: string;
 }
@@ -121,7 +122,7 @@ export const toCancellationSummary = (
 ): CancellationSummary => ({
   state,
   services: (booking.services ?? []).map(({ name }) => ({ name })),
-  professional: { name: booking.professional?.name },
+  professional: booking.professional && { name: booking.professional.name },
   date: booking.date,
   time: booking.time,
 });

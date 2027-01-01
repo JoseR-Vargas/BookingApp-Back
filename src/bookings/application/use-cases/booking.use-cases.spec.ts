@@ -1,4 +1,4 @@
-import { Result } from '../../../shared/domain/result';
+import { Result, ok } from '../../../shared/domain/result';
 import {
   BlockAlreadyTaken,
   BookingNotFound,
@@ -164,7 +164,7 @@ describe('CreateBookingUseCase', () => {
       'Datos del cliente son requeridos',
     ],
   ])(
-    'rejects %j as a validation error (%s) before asking the catalog',
+    'rejects %j as a validation error (%s) and stores nothing',
     async (overrides, message) => {
       const app = buildBookings();
 
@@ -175,7 +175,7 @@ describe('CreateBookingUseCase', () => {
       expect(error).toBeInstanceOf(MissingBookingData);
       expect(error.kind).toBe('validation');
       expect(error.message).toBe(message);
-      expect(app.catalog.calls).toEqual({});
+      expect(value(await app.list.execute())).toEqual([]);
       expect(app.notifier.created_).toEqual([]);
     },
   );
@@ -751,5 +751,147 @@ describe('GetStatisticsUseCase', () => {
       totalRevenue: 0,
       todayBookings: 0,
     });
+  });
+});
+
+describe('services without professional (spec 52)', () => {
+  const alone = (overrides: Partial<CreateBookingInput> = {}) =>
+    input({
+      services: [{ id: 'cancha' }],
+      professional: undefined,
+      ...overrides,
+    });
+  const NOTICE =
+    'Este servicio se reserva aparte: no se combina con servicios con profesional.';
+
+  it('books against the location, without professional', async () => {
+    const app = buildBookings();
+    const { booking } = value(await app.create.execute(alone()));
+    expect(booking).toMatchObject({
+      professional: null,
+      location: PRINCIPAL,
+      slots: ['10:00', '10:30'],
+    });
+  });
+
+  it('a second one that overlaps gets the conflict, without naming anyone', async () => {
+    const app = buildBookings();
+    value(await app.create.execute(alone()));
+    const error = failure(await app.create.execute(alone({ time: '10:30' })));
+    expect(error).toBeInstanceOf(BlockAlreadyTaken);
+    expect(error.message).toBe(
+      'Ya existe una reserva el 2026-03-25 a las 10:30',
+    );
+  });
+
+  it('another location and a professional are free at the same time', async () => {
+    const app = buildBookings();
+    app.catalog.locations = [PRINCIPAL, CENTRO];
+    value(await app.create.execute(alone({ location: PRINCIPAL })));
+    value(await app.create.execute(alone({ location: CENTRO })));
+    value(await app.create.execute(input({ location: PRINCIPAL })));
+  });
+
+  it('refuses to mix both kinds, with or without professional', async () => {
+    const app = buildBookings();
+    const services = [{ id: 'corte' }, { id: 'cancha' }];
+    for (const professional of [undefined, { id: 'alex' }]) {
+      const error = failure(
+        await app.create.execute(input({ services, professional })),
+      );
+      expect(error.message).toContain(NOTICE);
+    }
+  });
+
+  it('checks the slot of the location', async () => {
+    const app = buildBookings();
+    const slot = { date: '2026-03-25', time: '10:00', serviceIds: ['cancha'] };
+    expect(value(await app.checkSlot.execute(slot))).toEqual({
+      available: true,
+    });
+    value(await app.create.execute(alone()));
+    expect(value(await app.checkSlot.execute(slot))).toEqual({
+      available: false,
+    });
+  });
+
+  it('a service with professional still needs one to check its slot', async () => {
+    const app = buildBookings();
+    const error = failure(
+      await app.checkSlot.execute({
+        date: '2026-03-25',
+        time: '10:00',
+        serviceIds: ['corte'],
+      }),
+    );
+    expect(error).toBeInstanceOf(MissingBookingData);
+  });
+
+  it('moves and reactivates against the agenda of the location', async () => {
+    const app = buildBookings();
+    const first = value(await app.create.execute(alone())).booking;
+    const second = value(
+      await app.create.execute(alone({ time: '12:00' })),
+    ).booking;
+    const moved = failure(
+      await app.update.execute(second.id, { time: '10:00' }),
+    );
+    expect(moved).toBeInstanceOf(BlockAlreadyTaken);
+    const updated = value(
+      await app.update.execute(first.id, { time: '15:00' }),
+    );
+    expect(updated).toMatchObject({ professional: null, time: '15:00' });
+  });
+
+  it('refuses a professional the services are not booked with, instead of dropping it', async () => {
+    const app = buildBookings();
+    const REFUSED =
+      'Error de validación: el servicio se reserva sin profesional';
+    for (const id of ['alex', 'ghost']) {
+      const error = failure(
+        await app.create.execute(alone({ professional: { id } })),
+      );
+      expect(error.message).toBe(REFUSED);
+    }
+    const slot = { date: '2026-03-25', time: '10:00', serviceIds: ['cancha'] };
+    expect(
+      value(await app.checkSlot.execute({ ...slot, professionalId: 'alex' })),
+    ).toEqual({ available: false });
+
+    const { booking } = value(await app.create.execute(alone()));
+    const assigned = await app.update.execute(booking.id, {
+      professional: { id: 'alex' },
+    });
+    expect(failure(assigned).message).toBe(REFUSED);
+  });
+
+  it('never loses the professional of a booking whose service stopped having them', async () => {
+    const app = buildBookings();
+    const { booking } = value(await app.create.execute(input()));
+    const selection = value(
+      await app.catalog.resolveServices(booking.services.map(({ id }) => id)),
+    );
+    jest
+      .spyOn(app.catalog, 'resolveServices')
+      .mockReturnValue(
+        Promise.resolve(ok({ ...selection, mode: 'location' as const })),
+      );
+    failure(await app.update.execute(booking.id, { time: '15:00' }));
+    const kept = await app.repository.findById(booking.id);
+    expect(kept).toMatchObject({ professional: { id: 'alex' }, time: '10:00' });
+  });
+
+  it('changing the services drops or requires the professional', async () => {
+    const app = buildBookings();
+    const { booking } = value(await app.create.execute(input()));
+    const dropped = value(
+      await app.update.execute(booking.id, { services: [{ id: 'cancha' }] }),
+    );
+    expect(dropped?.professional).toBeNull();
+    expect(
+      failure(
+        await app.update.execute(booking.id, { services: [{ id: 'corte' }] }),
+      ).message,
+    ).toBe('Error de validación: el profesional seleccionado no existe');
   });
 });

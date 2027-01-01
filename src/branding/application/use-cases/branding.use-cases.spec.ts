@@ -76,6 +76,7 @@ describe('GetBranding', () => {
       businessName: null,
       colors: { ...DEFAULT_COLORS },
       logo: null,
+      homeTexts: {},
     });
     await expectErr(getLogo.execute(), LogoNotFoundError, 'Logo not found');
     expect(repo.docs).toHaveLength(0);
@@ -88,6 +89,7 @@ describe('GetBranding', () => {
       businessName: 'Don Pepe',
       colors: COLORS,
       logo: null,
+      homeTexts: {},
     });
   });
 });
@@ -105,6 +107,7 @@ describe('SaveBranding', () => {
       businessName: 'Don Pepe',
       colors: COLORS,
       logo: null,
+      homeTexts: {},
     });
 
     await save.execute({ businessName: null, colors: DEFAULT_COLORS });
@@ -113,6 +116,7 @@ describe('SaveBranding', () => {
       businessName: null,
       colors: DEFAULT_COLORS,
       logo: null,
+      homeTexts: {},
     });
   });
 
@@ -198,7 +202,7 @@ describe('SaveLogo', () => {
     expect(saved.logo?.updatedAt.getTime()).toBe(1_234_567_890_123);
     const logo = valueOf(await getLogo.execute());
     expect(logo?.mimeType).toBe('image/png');
-    expect(Buffer.compare(logo!.data, PNG_BYTES)).toBe(0);
+    expect(Buffer.compare(logo.data, PNG_BYTES)).toBe(0);
   });
 
   it('keeps name and colors', async () => {
@@ -242,6 +246,7 @@ describe('DeleteLogo', () => {
       businessName: 'Don Pepe',
       colors: COLORS,
       logo: null,
+      homeTexts: {},
     });
     expect(repo.docs[0].logo).toBeNull();
     await expectErr(getLogo.execute(), LogoNotFoundError, 'Logo not found');
@@ -253,6 +258,7 @@ describe('DeleteLogo', () => {
       businessName: null,
       colors: DEFAULT_COLORS,
       logo: null,
+      homeTexts: {},
     });
   });
 });

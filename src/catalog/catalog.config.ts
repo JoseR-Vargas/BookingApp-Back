@@ -1,3 +1,4 @@
+import type { BookingMode } from '../shared/domain/booking-mode';
 import type { WeeklySchedule } from '../shared/domain/schedule/schedule';
 import { DEFAULT_PUBLIC_AVAILABILITY } from './domain/public-availability';
 import { SEED_SCHEDULE } from './domain/seed-schedule';
@@ -48,7 +49,7 @@ export type AdminLocation = PublicLocation & { active: boolean };
 
 export interface Catalog {
   professionals: Professional[];
-  services: Service[];
+  services: (Service & { mode: BookingMode })[];
   /** The default location's schedule, kept for clients that predate locations. */
   schedule: WeeklySchedule;
   /** Active locations only. */

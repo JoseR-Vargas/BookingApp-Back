@@ -37,8 +37,8 @@ describe('service input', () => {
     [{ ...body, price: -1 }, 'price must be an integer >= 0'],
     [{ ...body, duration: 4 }, 'duration must be an integer between 5 and 480'],
     [
-      { ...body, professionals: [] },
-      'professionals must be a non-empty array of professional ids',
+      { ...body, professionals: 'alex' },
+      'professionals must be an array of professional ids',
     ],
   ])('rejects %j', (invalid, message) => {
     expect(messageOf(() => parseCreateServiceInput(invalid))).toBe(message);

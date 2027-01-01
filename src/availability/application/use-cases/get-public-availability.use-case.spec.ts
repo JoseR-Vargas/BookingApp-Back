@@ -19,6 +19,7 @@ const day = (
 ): Availability => ({
   date,
   closed,
+  mode: 'professional',
   services: [],
   totalDuration: 30,
   professionals,
@@ -227,8 +228,18 @@ describe('GetPublicAvailabilityUseCase', () => {
     const result = await run();
 
     expect(result.days).toEqual([
-      { date: '2026-10-19', closed: true, times: [] },
-      { date: '2026-10-20', closed: false, times: [] },
+      {
+        date: '2026-10-19',
+        closed: true,
+        hours: [{ open: '09:00', close: '20:00' }],
+        times: [],
+      },
+      {
+        date: '2026-10-20',
+        closed: false,
+        hours: [{ open: '09:00', close: '20:00' }],
+        times: [],
+      },
     ]);
   });
 
@@ -260,6 +271,7 @@ describe('GetPublicAvailabilityUseCase', () => {
       enabled: true,
       services: [],
       serviceId: null,
+      mode: 'professional',
       locationId: 'principal',
       locations: [{ id: 'principal', name: 'Principal' }],
       days: [],
@@ -430,6 +442,7 @@ describe('GetPublicAvailabilityUseCase by location', () => {
       enabled: true,
       services: [],
       serviceId: null,
+      mode: 'professional',
       locationId: 'principal',
       locations: [
         { id: 'principal', name: 'Principal' },

@@ -117,6 +117,61 @@ describe('parseWeeklySchedule', () => {
     });
   });
 
+  describe('days of blocks (spec 54)', () => {
+    const BLOCKS =
+      'Las horas que atiende cada día deben ser una lista sin repetidos de bloques de 30 minutos (HH:00 o HH:30), con al menos uno.';
+    const withDay = (day: object) => ({
+      weekly: { ...validWeekly(), 2: { closed: false, ...day } },
+    });
+
+    it('keeps the blocks, sorted, and drops open/close', () => {
+      expect(
+        valueOf(
+          parseWeeklySchedule(
+            withDay({
+              blocks: ['15:00', '09:00', '23:30'],
+              open: '09:00',
+              close: '10:00',
+            }),
+          ),
+        )[2],
+      ).toEqual({ closed: false, blocks: ['09:00', '15:00', '23:30'] });
+    });
+
+    it.each([
+      ['off the grid', ['09:15']],
+      ['repeated', ['09:00', '09:00']],
+      ['empty', []],
+      ['past the day', ['24:00']],
+      ['not a list', '09:00'],
+      ['null', null],
+      ['with a non-string item', [900]],
+    ])('rejects blocks %s', (_name, blocks) => {
+      rejects(parseWeeklySchedule(withDay({ blocks })), BLOCKS);
+    });
+
+    it('keeps the starts inside the blocks and rejects one in the gap', () => {
+      const blocks = ['09:00', '09:30', '15:00'];
+      expect(
+        valueOf(
+          parseWeeklySchedule(withDay({ blocks, starts: ['15:00', '09:30'] })),
+        )[2],
+      ).toEqual({ closed: false, blocks, starts: ['09:30', '15:00'] });
+      rejects(
+        parseWeeklySchedule(withDay({ blocks, starts: ['10:00'] })),
+        'Las horas de inicio deben estar dentro del horario del día y ser múltiplos de 30 minutos.',
+      );
+    });
+
+    it('a closed day drops its blocks', () => {
+      expect(
+        valueOf(
+          parseWeeklySchedule(withDay({ closed: true, blocks: ['09:00'] })),
+        )[2],
+      ).toEqual({ closed: true });
+    });
+  });
+
   it('ignores slotIntervalMinutes and extra keys', () => {
     expect(
       parseWeeklySchedule({

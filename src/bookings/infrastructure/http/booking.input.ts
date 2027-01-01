@@ -45,7 +45,8 @@ export const createBookingSchema = z.object({
       id: entityId.optional(),
       name: text(BOOKING_LIMITS.name).optional(),
     })
-    .optional(),
+    // Null or absent for services without professional (spec 52).
+    .nullish(),
   location: z.object({ id: entityId }).optional(),
   date: isoDate.optional(),
   time: clockTime.optional(),
@@ -56,7 +57,7 @@ export const createBookingSchema = z.object({
 export const checkSlotSchema = z.object({
   date: isoDate,
   time: clockTime,
-  professionalId: entityId,
+  professionalId: entityId.optional(),
   serviceIds: z.array(entityId).max(MAX_SERVICES),
   locationId: entityId.optional(),
 });

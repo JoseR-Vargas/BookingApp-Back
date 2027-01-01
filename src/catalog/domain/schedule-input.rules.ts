@@ -1,5 +1,6 @@
 import { Result, err, ok } from '../../shared/domain/result';
 import { DayOfWeek, DaySchedule } from '../../shared/domain/schedule/schedule';
+import { isOpenAt } from '../../shared/domain/schedule/schedule.rules';
 import { isBody } from './field.rules';
 import { InvalidSchedule } from './location.errors';
 
@@ -10,6 +11,7 @@ import { InvalidSchedule } from './location.errors';
  */
 
 type ScheduleResult<T> = Result<T, InvalidSchedule>;
+type OpenDay = Extract<DaySchedule, { closed: false }>;
 type Week = Record<DayOfWeek, DaySchedule>;
 
 const fail = (message: string): ScheduleResult<never> =>
@@ -23,6 +25,8 @@ const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DAYS: DayOfWeek[] = [0, 1, 2, 3, 4, 5, 6];
 
 export const SCHEDULE_MESSAGES = {
+  blocksList:
+    'Las horas que atiende cada día deben ser una lista sin repetidos de bloques de 30 minutos (HH:00 o HH:30), con al menos uno.',
   startsList:
     'Las horas de inicio de cada día deben ser una lista sin repetidos de horas HH:mm.',
   startsRange:
@@ -31,42 +35,43 @@ export const SCHEDULE_MESSAGES = {
     'El intervalo entre turnos debe ser un múltiplo de 30 minutos, entre 30 y 480.',
 } as const;
 
-/** Optional per-day `starts`: undefined/null = none; otherwise sorted, validated. */
-function parseStarts(
-  starts: unknown,
-  open: string,
-  close: string,
-): ScheduleResult<string[] | undefined> {
+/** A list without repeats of times that pass `format`, with at least one. */
+const isTimeList = (value: unknown, format: RegExp): value is string[] =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.every((time) => typeof time === 'string' && format.test(time)) &&
+  new Set(value).size === value.length;
+
+/** Adds the optional `starts` (undefined/null = none), sorted, all inside the open hours. */
+function withStarts(day: OpenDay, starts: unknown): ScheduleResult<OpenDay> {
   if (starts === undefined || starts === null) {
-    return ok(undefined);
+    return ok(day);
   }
-  if (
-    !Array.isArray(starts) ||
-    starts.length === 0 ||
-    starts.some((time) => typeof time !== 'string' || !HH_MM.test(time)) ||
-    new Set(starts).size !== starts.length
-  ) {
+  if (!isTimeList(starts, HH_MM)) {
     return fail(SCHEDULE_MESSAGES.startsList);
   }
-  const times = starts as string[];
-  if (
-    times.some((time) => !GRID_TIME.test(time) || time < open || time >= close)
-  ) {
+  if (starts.some((time) => !GRID_TIME.test(time) || !isOpenAt(day, time))) {
     return fail(SCHEDULE_MESSAGES.startsRange);
   }
-  return ok([...times].sort());
+  return ok({ ...day, starts: [...starts].sort() });
 }
 
 function parseDay(value: unknown, day: DayOfWeek): ScheduleResult<DaySchedule> {
   if (!isBody(value)) {
     return fail(`day ${day} must be an object`);
   }
-  const { closed, open, close, starts } = value;
+  const { closed, open, close, blocks, starts } = value;
   if (typeof closed !== 'boolean') {
     return fail(`day ${day}: closed must be a boolean`);
   }
   if (closed) {
     return ok({ closed: true });
+  }
+  if (blocks !== undefined) {
+    if (!isTimeList(blocks, GRID_TIME)) {
+      return fail(SCHEDULE_MESSAGES.blocksList);
+    }
+    return withStarts({ closed: false, blocks: [...blocks].sort() }, starts);
   }
   for (const [field, time] of [
     ['open', open],
@@ -82,14 +87,10 @@ function parseDay(value: unknown, day: DayOfWeek): ScheduleResult<DaySchedule> {
   if ((open as string) >= (close as string)) {
     return fail(`day ${day}: open must be earlier than close`);
   }
-  const parsed = parseStarts(starts, open as string, close as string);
-  if (!parsed.ok) return parsed;
-  return ok({
-    closed: false,
-    open: open as string,
-    close: close as string,
-    ...(parsed.value ? { starts: parsed.value } : {}),
-  });
+  return withStarts(
+    { closed: false, open: open as string, close: close as string },
+    starts,
+  );
 }
 
 /** Validates `{ weekly }`; all 7 days are required, the first broken day stops. */

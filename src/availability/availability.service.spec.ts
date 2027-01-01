@@ -109,6 +109,7 @@ describe('AvailabilityService', () => {
     expect(result).toEqual({
       date: '2026-10-19',
       closed: false,
+      mode: 'professional',
       location: { id: 'principal', name: 'Principal' },
       services: [
         { id: 'servicio-premium', name: 'Servicio Premium', duration: 90 },

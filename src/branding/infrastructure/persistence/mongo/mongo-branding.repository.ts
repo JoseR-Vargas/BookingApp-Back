@@ -8,6 +8,7 @@ import {
   Branding,
   BrandingContent,
   DEFAULT_COLORS,
+  HomeTexts,
 } from '../../../domain/branding';
 import { BRANDING_KEY, BrandingRecord } from './branding.entity';
 import { toBranding, toLogoRecord } from './branding.mapper';
@@ -46,6 +47,13 @@ export class MongoBrandingRepository implements BrandingReader, BrandingWriter {
     return this.upsert(
       { logo: null },
       { businessName: null, colors: { ...DEFAULT_COLORS } },
+    );
+  }
+
+  saveHomeTexts(homeTexts: HomeTexts): Promise<Branding> {
+    return this.upsert(
+      { homeTexts },
+      { businessName: null, colors: { ...DEFAULT_COLORS }, logo: null },
     );
   }
 

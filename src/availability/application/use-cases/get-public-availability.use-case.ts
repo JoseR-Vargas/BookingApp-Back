@@ -1,6 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { Result, ok } from '../../../shared/domain/result';
+import { OpenHours } from '../../../shared/domain/schedule/schedule';
+import { openHours } from '../../../shared/domain/schedule/schedule.rules';
 import { PublicAvailability } from '../../domain/availability';
+import { checkDate } from '../../domain/day-availability.rules';
 import {
   pickLocation,
   pickService,
@@ -61,11 +64,20 @@ export class GetPublicAvailabilityUseCase {
         enabled: true,
         services: [],
         serviceId: null,
+        mode: 'professional',
         locationId: location.value.id,
         locations: activeLocations,
         days: [],
       });
     }
+
+    const scheduled = await this.catalog.getLocation(location.value.id);
+    if (!scheduled.ok) return scheduled;
+    const { weekly } = scheduled.value.schedule;
+    const hoursOn = (date: string): OpenHours[] => {
+      const dayOfWeek = checkDate(date);
+      return dayOfWeek.ok ? openHours(weekly[dayOfWeek.value]) : [];
+    };
 
     const { today, time } = this.clock.now();
     const days = await Promise.all(
@@ -84,10 +96,15 @@ export class GetPublicAvailabilityUseCase {
       enabled: true,
       services: published,
       serviceId,
+      mode: days.some((day) => day.ok && day.value.mode === 'location')
+        ? 'location'
+        : 'professional',
       locationId: location.value.id,
       locations: activeLocations,
       days: days.flatMap((day) =>
-        day.ok ? [publicDay(day.value, today, time)] : [],
+        day.ok
+          ? [publicDay(day.value, hoursOn(day.value.date), today, time)]
+          : [],
       ),
     });
   }

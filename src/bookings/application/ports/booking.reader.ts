@@ -23,8 +23,8 @@ export interface BookingReader {
    */
   findByDateRange(fromDate: string, toDate: string): Promise<Booking[]>;
   /**
-   * The slots blocked by the non-cancelled bookings of a professional on a
-   * day, leaving out the booking `excludeId` (the one being edited).
+   * The slots blocked by the non-cancelled bookings of an agenda (a
+   * professional, or a `locationAgenda`) on a day, leaving out the booking `excludeId` (the one being edited).
    */
   findOccupiedSlots(
     date: string,

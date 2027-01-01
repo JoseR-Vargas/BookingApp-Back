@@ -502,8 +502,8 @@ describe('Catalog professional and service routes (swap proof: in-memory adapter
         'duration must be an integer between 5 and 480',
       ],
       [
-        { ...svc, professionals: [] },
-        'professionals must be a non-empty array of professional ids',
+        { ...svc, professionals: 'alex' },
+        'professionals must be an array of professional ids',
       ],
       [
         { ...svc, professionals: [''] },

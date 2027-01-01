@@ -4,8 +4,10 @@ import {
   BrandLogo,
   Branding,
   BrandingContent,
+  HomeTexts,
   defaultBranding,
 } from '../../../domain/branding';
+import { copyHomeTexts } from '../../../domain/home-texts.rules';
 
 const copy = (branding: Branding): Branding => ({
   businessName: branding.businessName,
@@ -17,6 +19,7 @@ const copy = (branding: Branding): Branding => ({
         updatedAt: new Date(branding.logo.updatedAt),
       }
     : null,
+  homeTexts: copyHomeTexts(branding.homeTexts),
 });
 
 /**
@@ -59,6 +62,12 @@ export class InMemoryBrandingRepository
   deleteLogo(): Promise<Branding> {
     return Promise.resolve(
       this.update((current) => ({ ...current, logo: null })),
+    );
+  }
+
+  saveHomeTexts(homeTexts: HomeTexts): Promise<Branding> {
+    return Promise.resolve(
+      this.update((current) => ({ ...current, homeTexts })),
     );
   }
 

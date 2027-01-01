@@ -1,4 +1,9 @@
-import { BrandLogo, Branding, BrandingContent } from '../../domain/branding';
+import {
+  BrandLogo,
+  Branding,
+  BrandingContent,
+  HomeTexts,
+} from '../../domain/branding';
 
 /**
  * Writes the single branding. Every operation creates it when missing and
@@ -12,6 +17,8 @@ export interface BrandingWriter {
   saveLogo(logo: BrandLogo): Promise<Branding>;
   /** Removes the logo; name and colors are kept. */
   deleteLogo(): Promise<Branding>;
+  /** Replaces all the home texts; the rest is kept. */
+  saveHomeTexts(homeTexts: HomeTexts): Promise<Branding>;
 }
 
 export const BRANDING_WRITER = Symbol('BRANDING_WRITER');

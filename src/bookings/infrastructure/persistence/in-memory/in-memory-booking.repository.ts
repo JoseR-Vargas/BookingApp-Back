@@ -1,7 +1,10 @@
 import { DomainError } from '../../../../shared/domain/domain-error';
 import { Result, err, ok } from '../../../../shared/domain/result';
 import { ReminderRecord } from '../../../../shared/domain/reminders';
-import { OccupiedBooking } from '../../../../availability/domain/availability';
+import {
+  OccupiedBooking,
+  locationAgenda,
+} from '../../../../availability/domain/availability';
 import { BookingActivityReader } from '../../../application/ports/booking-activity.reader';
 import { BookingReader } from '../../../application/ports/booking.reader';
 import { BookingWriter } from '../../../application/ports/booking.writer';
@@ -27,6 +30,10 @@ const STORED_FIELDS = [
   'notes',
   'status',
 ] as const;
+
+/** The agenda a booking takes: its professional, or its location without one. */
+const agendaOf = ({ professional, location }: Booking): string =>
+  professional?.id ?? locationAgenda(location?.id ?? '');
 
 interface Stored {
   booking: Booking;
@@ -120,7 +127,7 @@ export class InMemoryBookingRepository
         .filter(
           (booking) =>
             booking.date === date &&
-            booking.professional.id === professionalId &&
+            agendaOf(booking) === professionalId &&
             booking.status !== 'cancelled' &&
             booking.id !== excludeId,
         )
@@ -229,10 +236,10 @@ export class InMemoryBookingRepository
           (booking) =>
             booking.date === date &&
             booking.status !== 'cancelled' &&
-            professionalIds.includes(booking.professional.id),
+            professionalIds.includes(agendaOf(booking)),
         )
         .map((booking) => ({
-          professionalId: booking.professional.id,
+          professionalId: agendaOf(booking),
           slots: booking.slots,
         })),
     );
@@ -245,7 +252,7 @@ export class InMemoryBookingRepository
     return Promise.resolve(
       this.all().filter(
         (booking) =>
-          booking.professional.id === professionalId &&
+          booking.professional?.id === professionalId &&
           booking.status === 'confirmed' &&
           booking.date >= today,
       ).length,
@@ -254,7 +261,7 @@ export class InMemoryBookingRepository
 
   hasAnyOfProfessional(professionalId: string): Promise<boolean> {
     return Promise.resolve(
-      this.all().some((booking) => booking.professional.id === professionalId),
+      this.all().some((booking) => booking.professional?.id === professionalId),
     );
   }
 
@@ -294,7 +301,7 @@ export class InMemoryBookingRepository
       ({ booking }) =>
         booking.id !== candidate.id &&
         booking.status === 'confirmed' &&
-        booking.professional.id === candidate.professional.id &&
+        agendaOf(booking) === agendaOf(candidate) &&
         booking.date === candidate.date &&
         booking.slots.some((slot) => candidate.slots.includes(slot)),
     );

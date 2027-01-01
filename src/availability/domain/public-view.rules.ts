@@ -1,4 +1,5 @@
 import { Result, err, ok } from '../../shared/domain/result';
+import type { OpenHours } from '../../shared/domain/schedule/schedule';
 import {
   Availability,
   LocationSummary,
@@ -69,24 +70,38 @@ export function pickService(
  * business time is known (`nowTime`): without it no hour is ever hidden.
  */
 export function publicDay(
-  availability: Pick<Availability, 'date' | 'closed' | 'professionals'>,
+  availability: Pick<
+    Availability,
+    'date' | 'closed' | 'professionals' | 'times'
+  >,
+  hours: OpenHours[],
   today: string,
   nowTime: string | null,
 ): PublicAvailabilityDay {
+  const isPast = (time: string): boolean =>
+    availability.date === today && nowTime !== null && time <= nowTime;
+  const { date, closed } = availability;
+  if (availability.times) {
+    return {
+      date,
+      closed,
+      hours,
+      times: availability.times.filter(({ time }) => !isPast(time)),
+    };
+  }
   const byTime = new Map<string, { id: string; name: string }[]>();
   for (const professional of availability.professionals) {
     for (const time of professional.slots) {
-      if (availability.date === today && nowTime !== null && time <= nowTime) {
-        continue;
-      }
+      if (isPast(time)) continue;
       const free = byTime.get(time) ?? [];
       free.push({ id: professional.id, name: professional.name });
       byTime.set(time, free);
     }
   }
   return {
-    date: availability.date,
-    closed: availability.closed,
+    date,
+    closed,
+    hours,
     times: [...byTime.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([time, professionals]) => ({ time, professionals })),

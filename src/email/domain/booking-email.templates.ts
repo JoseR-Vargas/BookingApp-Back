@@ -11,7 +11,8 @@ export interface BookingEmailData {
   client: { name: string; email?: string };
   services: { name: string }[];
   totalPrice: number;
-  professional: { name: string };
+  /** Null for a booking without professional: its line is left out. */
+  professional: { name: string } | null;
   date: string;
   time: string;
   notes?: string;
@@ -97,6 +98,15 @@ export function bookingConfirmationEmail(
         </tr>`
     : '';
 
+  const professionalBlock = professional
+    ? `<tr>
+                  <td style="padding:16px 20px;border-bottom:1px solid #e5e7eb;">
+                    <span style="color:#6b7280;font-size:12px;">PROFESIONAL</span><br>
+                    <strong style="color:#1a1a2e;font-size:16px;">${escape(professional.name)}</strong>
+                  </td>
+                </tr>`
+    : '';
+
   const html = `<!DOCTYPE html>
 <html lang="es">
 <head>
@@ -134,12 +144,7 @@ export function bookingConfirmationEmail(
                     ${servicesBlock}
                   </td>
                 </tr>
-                <tr>
-                  <td style="padding:16px 20px;border-bottom:1px solid #e5e7eb;">
-                    <span style="color:#6b7280;font-size:12px;">PROFESIONAL</span><br>
-                    <strong style="color:#1a1a2e;font-size:16px;">${escape(professional.name)}</strong>
-                  </td>
-                </tr>
+                ${professionalBlock}
                 <tr>
                   <td style="padding:16px 20px;border-bottom:1px solid #e5e7eb;">
                     <span style="color:#6b7280;font-size:12px;">FECHA</span><br>
@@ -224,7 +229,7 @@ export function cancellationEmail(
                 Hola <strong>${escapeHtml(client.name)}</strong>, tu reserva fue cancelada y el horario quedó libre.
               </p>
               ${detail(services.length > 1 ? 'SERVICIOS' : 'SERVICIO', serviceNames.join(', '))}
-              ${detail('PROFESIONAL', professional.name)}
+              ${professional ? detail('PROFESIONAL', professional.name) : ''}
               ${detail('FECHA', formatLongDate(date))}
               ${detail('HORA', time)}
               <div style="text-align:center;margin-top:24px;">${bookAgain}</div>

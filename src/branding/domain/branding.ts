@@ -15,12 +15,35 @@ export interface BrandLogo {
   updatedAt: Date;
 }
 
+export interface HomeCardText {
+  title?: string;
+  text?: string;
+}
+
+/**
+ * The texts of the public home the admin wrote (spec 53). A missing one shows
+ * the default text, which only the front knows.
+ */
+export interface HomeTexts {
+  heroEyebrow?: string;
+  heroTitle?: string;
+  heroSubtitle?: string;
+  reserveButton?: string;
+  servicesTitle?: string;
+  servicesSubtitle?: string;
+  /** Always the three cards of the home, in order; an untouched one is `{}`. */
+  cards?: HomeCardText[];
+  servicesButton?: string;
+  footerTagline?: string;
+}
+
 /** The business identity shown on the public site. */
 export interface Branding {
   /** Trimmed, 1 to 60 characters, or null. */
   businessName: string | null;
   colors: BrandColors;
   logo: BrandLogo | null;
+  homeTexts: HomeTexts;
 }
 
 /** Name and colors, the part of the branding that is saved together. */
@@ -39,4 +62,5 @@ export const defaultBranding = (): Branding => ({
   businessName: null,
   colors: { ...DEFAULT_COLORS },
   logo: null,
+  homeTexts: {},
 });

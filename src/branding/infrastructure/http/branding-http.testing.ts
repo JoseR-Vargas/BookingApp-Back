@@ -10,6 +10,7 @@ import { DeleteLogoUseCase } from '../../application/use-cases/delete-logo.use-c
 import { GetBrandingUseCase } from '../../application/use-cases/get-branding.use-case';
 import { GetLogoUseCase } from '../../application/use-cases/get-logo.use-case';
 import { SaveBrandingUseCase } from '../../application/use-cases/save-branding.use-case';
+import { SaveHomeTextsUseCase } from '../../application/use-cases/save-home-texts.use-case';
 import { SaveLogoUseCase } from '../../application/use-cases/save-logo.use-case';
 import { InMemoryBrandingRepository } from '../persistence/in-memory/in-memory-branding.repository';
 import { SystemClock } from '../system.clock';
@@ -33,6 +34,7 @@ export function inMemoryBrandingProviders(
     GetBrandingUseCase,
     GetLogoUseCase,
     SaveBrandingUseCase,
+    SaveHomeTextsUseCase,
     SaveLogoUseCase,
     DeleteLogoUseCase,
   ];

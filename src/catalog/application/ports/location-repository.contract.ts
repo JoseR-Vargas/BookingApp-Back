@@ -57,6 +57,7 @@ const ids = (locations: Location[]) => locations.map((l) => l.id);
 const CUSTOM_WEEK: WeeklySchedule['weekly'] = {
   ...SEED_SCHEDULE.weekly,
   1: { closed: false, open: '10:00', close: '14:00', starts: ['10:30'] },
+  2: { closed: false, blocks: ['09:00', '09:30', '15:00'], starts: ['15:00'] },
   6: { closed: true },
 };
 

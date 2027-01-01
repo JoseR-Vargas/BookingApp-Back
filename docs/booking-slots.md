@@ -49,6 +49,47 @@ The index is per **professional**, not per location: a professional who rotates 
 locations cannot be booked at two of them at the same time, and an availability lookup for one
 location hides the hours the professional already has booked at another.
 
+## Hours of a day: open/close or blocks (spec 54)
+
+A day of `weekly` is one of:
+
+| Stored                                    | Means                                                              |
+| ----------------------------------------- | ------------------------------------------------------------------ |
+| `{ closed: true }`                        | Closed                                                             |
+| `{ closed: false, open, close, starts? }` | One stretch. `close` is at most `23:30`. Days saved before spec 54 |
+| `{ closed: false, blocks, starts? }`      | The 30-minute blocks attended, `00:00` to `23:30`, gaps allowed    |
+
+- Both open variants are accepted by `PUT /api/admin/schedule` and
+  `PUT /api/admin/locations/:id/schedule`; a day with `blocks` ignores `open` and `close`. The panel
+  writes blocks; nothing is migrated.
+- `blocks` off the grid, repeated or empty is a `400`. A full day is the 48 blocks; there is no flag.
+- `intervalsOf(day)` turns any variant into stretches `[start, end)` in minutes (0 to 1440) and is the
+  only reader of `open`, `close` and `blocks`. Blocks in a row are one stretch.
+- A booking fits only if its whole duration is inside one stretch: it never crosses a gap or midnight.
+- `startIntervalMinutes` counts from the beginning of **each** stretch. `starts` must be inside them.
+
+Example: with blocks from 09:00 to 11:30 and from 15:00 to 18:30, a 30-minute service is offered
+`11:30` and `15:00` but not `12:00`; a 60-minute one is not offered `11:30`.
+
+## Services without professional (spec 52)
+
+- A service with `professionals: []` is booked against its **location**, one booking at a time. The
+  mode is decided by the stored list: a service whose professionals are all inactive still needs one.
+  `GET /api/catalog` says which is which with `mode: 'professional' | 'location'` in each service.
+- `GET /api/availability` adds `mode`. In `location` mode `professionals` is `[]` and the free starts
+  come in `times: [{ time, professionals: [] }]`.
+- Only the bookings without professional of that location block it; the ones with professional do not,
+  and the other way around.
+- Services of both kinds are never combined: `400` with `Este servicio se reserva aparte: no se
+combina con servicios con profesional.`
+- `POST /api/bookings` needs no `professional` for them, and the booking has `professional: null`.
+- A professional sent for them is a `400` (`el servicio se reserva sin profesional`), never dropped. An
+  edit that changes the services of a booking without naming a professional does drop the stored one.
+- Storage: the unique index is on `professional.id`, so the Mongo adapter stores
+  `professional.id = "location:<locationId>"` (`locationAgenda`) and the mapper reads it back as
+  `null`. Whoever reads the `bookings` collection without the mapper must skip those ids
+  (`isLocationAgenda`).
+
 ## Locations in availability and bookings
 
 - `GET /api/availability?date&serviceIds[&locationId]`: without `locationId` the default
@@ -59,7 +100,7 @@ location hides the hours the professional already has booked at another.
   the client). Without it the default location is used while a single location is active; with
   several: `400` `Error de validación: debes elegir un local`. Other errors:
   `Error de validación: <profesional> no trabaja en <local>`, `Error de validación: el local
-  seleccionado no existe` (unknown or inactive), and the usual "el horario ... no está
+seleccionado no existe` (unknown or inactive), and the usual "el horario ... no está
   disponible" when the time is not offered by THAT location's schedule. The booking stores
   `location: { id, name }`.
 - `POST /api/bookings/availability` accepts an optional `locationId` (default: the default
@@ -69,7 +110,7 @@ location hides the hours the professional already has booked at another.
   location stored in the booking and cannot change it (a `location` in the body is ignored). A
   booking without `location` is validated against the default location and is not rewritten.
   Rescheduling a booking whose location was deactivated is refused with `el local seleccionado no
-  existe`; changing only its status still works.
+existe`; changing only its status still works.
 
 ## Deploy: migrate existing bookings
 

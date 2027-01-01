@@ -39,6 +39,21 @@ describe('isOutsideSchedule', () => {
     ).toBe(false);
   });
 
+  it('is true in the gap of a day of blocks, false inside them (spec 54)', () => {
+    const split: WeeklySchedule = {
+      ...schedule,
+      weekly: {
+        ...schedule.weekly,
+        1: { closed: false, blocks: ['09:00', '09:30', '23:30'] },
+      },
+    };
+    const at = (...slots: string[]) =>
+      isOutsideSchedule({ date: '2026-10-19', time: slots[0], slots }, split);
+    expect(at('09:00', '09:30')).toBe(false);
+    expect(at('23:30')).toBe(false);
+    expect(at('09:30', '10:00')).toBe(true);
+  });
+
   it('is true when the day is closed', () => {
     expect(
       isOutsideSchedule(

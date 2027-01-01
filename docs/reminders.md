@@ -27,14 +27,14 @@ La plantilla por defecto:
 Hola {cliente}, te recordamos tu cita en {negocio}: {fecha} a las {hora} con {profesional}. Si necesitas cancelar, entra aquí: {cancelar}
 ```
 
-| Marcador      | Qué pone                                                      |
-| ------------- | ------------------------------------------------------------- |
-| `{cliente}`   | el nombre del cliente                                          |
-| `{fecha}`     | la fecha de la cita en español ("Miércoles, 25 de marzo de 2026") |
-| `{hora}`      | la hora de la cita ("10:00")                                   |
-| `{profesional}` | el nombre del profesional                                    |
-| `{negocio}`   | el nombre del negocio                                          |
-| `{cancelar}`  | el enlace que cancela esa reserva                              |
+| Marcador        | Qué pone                                                          |
+| --------------- | ----------------------------------------------------------------- |
+| `{cliente}`     | el nombre del cliente                                             |
+| `{fecha}`       | la fecha de la cita en español ("Miércoles, 25 de marzo de 2026") |
+| `{hora}`        | la hora de la cita ("10:00")                                      |
+| `{profesional}` | el nombre del profesional (sin profesional se omite "con …")      |
+| `{negocio}`     | el nombre del negocio                                             |
+| `{cancelar}`    | el enlace que cancela esa reserva                                 |
 
 Un marcador que no existe se queda como está. El mensaje solo lleva datos
 de esa reserva y de ese negocio: nunca los de otro cliente.
@@ -155,7 +155,14 @@ negocio, lo informa en `pending` y la vuelta siguiente arranca por él.
 El endpoint responde el reporte de la vuelta:
 
 ```json
-{ "skipped": null, "tenants": 3, "processed": 3, "pending": 0, "sent": 2, "failed": 0 }
+{
+  "skipped": null,
+  "tenants": 3,
+  "processed": 3,
+  "pending": 0,
+  "sent": 2,
+  "failed": 0
+}
 ```
 
 Probarlo a mano:
@@ -180,11 +187,11 @@ El planificador no manda nada de las reservas de un negocio suspendido.
 
 ## Puertos y adaptadores
 
-| Puerto (`src/reminders/application/ports`) | Adaptadores                                                        |
-| ----------------------------------------- | ------------------------------------------------------------------ |
-| `MessageSender`                           | `EmailMessageSender` (el mailer de `src/email`), `FakeMessageSender` (el simulador del desarrollo y el e2e), `InMemoryMessageSender` (pruebas) |
-| `BusinessTime`                            | `SystemBusinessTime` (el reloj del negocio, `BUSINESS_TIMEZONE`)     |
-| `ReminderPlan`                            | `BillingReminderPlan` (los límites del plan de spec 23)              |
+| Puerto (`src/reminders/application/ports`) | Adaptadores                                                                                                                                    |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MessageSender`                            | `EmailMessageSender` (el mailer de `src/email`), `FakeMessageSender` (el simulador del desarrollo y el e2e), `InMemoryMessageSender` (pruebas) |
+| `BusinessTime`                             | `SystemBusinessTime` (el reloj del negocio, `BUSINESS_TIMEZONE`)                                                                               |
+| `ReminderPlan`                             | `BillingReminderPlan` (los límites del plan de spec 23)                                                                                        |
 
 Los puertos del negocio (los settings y el directorio de negocios) viven en
 `src/tenancy/application/ports`, porque los datos son del negocio:

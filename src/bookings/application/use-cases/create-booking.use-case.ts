@@ -7,12 +7,14 @@ import {
   STORAGE_GATE,
   StorageGate,
 } from '../../../shared/application/storage-gate.port';
+import { BookingMode } from '../../../shared/domain/booking-mode';
 import { Result, err, ok } from '../../../shared/domain/result';
 import { StorageLimitReached } from '../../../shared/domain/storage-limit.error';
 import { BookingPlace, CreatedBooking } from '../../domain/booking';
 import {
   BlockAlreadyTaken,
   InvalidBooking,
+  MixedServices,
   TrialLimitReached,
 } from '../../domain/booking.errors';
 import {
@@ -84,7 +86,9 @@ export class CreateBookingUseCase {
     if (this.storage && !(await this.storage.allowsNewData())) {
       return err(new StorageLimitReached());
     }
-    const required = requireBookingFields(input);
+    const mode = await this.requestedMode(input);
+    if (!mode.ok) return mode;
+    const required = requireBookingFields(input, mode.value);
     if (!required.ok) return required;
 
     const location = await this.requestedLocation(input.location);
@@ -92,7 +96,7 @@ export class CreateBookingUseCase {
 
     const resolved = await resolveSchedule(this.catalog, this.reader, {
       serviceIds: serviceIdsOf(input.services),
-      professionalId: input.professional!.id!,
+      professionalId: input.professional?.id,
       date: input.date!,
       time: input.time!,
       location: location.value,
@@ -111,7 +115,7 @@ export class CreateBookingUseCase {
       },
       this.tokens.hash(cancelToken),
       new BlockAlreadyTaken(
-        resolved.value.professional.name,
+        resolved.value.professional?.name,
         input.date!,
         input.time!,
       ),
@@ -120,6 +124,26 @@ export class CreateBookingUseCase {
 
     await this.notifier.created(saved.value, cancelToken);
     return ok({ booking: saved.value, cancelToken });
+  }
+
+  /**
+   * Whose agenda the request takes. Only a request without professional asks
+   * the catalog: its services may not need one (spec 52). A selection that
+   * cannot be resolved needs one, except for a mix of both kinds, whose own
+   * message explains more.
+   */
+  private async requestedMode(
+    input: CreateBookingInput,
+  ): Promise<Result<BookingMode>> {
+    const serviceIds = serviceIdsOf(input.services);
+    if (input.professional?.id || !input.date || !input.time) {
+      return ok('professional');
+    }
+    const selection = await this.catalog.resolveServices(serviceIds);
+    if (selection.ok) return ok(selection.value.mode);
+    return selection.error instanceof MixedServices
+      ? selection
+      : ok('professional');
   }
 
   /**

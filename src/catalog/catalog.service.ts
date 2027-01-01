@@ -104,7 +104,10 @@ export class CatalogService implements OnModuleInit {
           locations: locationIds,
         }),
       ),
-      services: catalog.services.map(toPublicService),
+      services: catalog.services.map(({ mode, ...service }) => ({
+        ...toPublicService(service),
+        mode,
+      })),
       schedule: locations[0]
         ? toWeeklySchedule(locations[0])
         : await this.getSchedule(),
@@ -212,6 +215,7 @@ export class CatalogService implements OnModuleInit {
       await this.resolveServiceSelection.execute({ serviceIds, locationId }),
     );
     return {
+      mode: selection.mode,
       services: selection.services.map(toPublicService),
       professionals: selection.professionals.map(toPublicProfessional),
       totalPrice: selection.totalPrice,

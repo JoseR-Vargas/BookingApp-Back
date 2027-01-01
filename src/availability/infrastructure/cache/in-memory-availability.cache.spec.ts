@@ -5,6 +5,7 @@ import { InMemoryAvailabilityCache } from './in-memory-availability.cache';
 const day = (date: string): LocatedAvailability => ({
   date,
   closed: false,
+  mode: 'professional',
   location: { id: 'principal', name: 'Principal' },
   services: [],
   totalDuration: 30,

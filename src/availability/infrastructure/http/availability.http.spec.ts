@@ -99,6 +99,7 @@ describe('GET /api/availability (in-memory adapters)', () => {
     expect(Object.keys(res.body)).toEqual([
       'date',
       'closed',
+      'mode',
       'location',
       'services',
       'totalDuration',

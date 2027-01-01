@@ -190,6 +190,7 @@ describe('GET /api/public-availability', () => {
       enabled: true,
       services: [],
       serviceId: null,
+      mode: 'professional',
       locationId: 'principal',
       locations: [
         { id: 'principal', name: 'Principal' },

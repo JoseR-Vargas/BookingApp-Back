@@ -11,7 +11,7 @@ import { BookingWriter } from '../../../application/ports/booking.writer';
 import { Booking, BookingChanges, NewBooking } from '../../../domain/booking';
 import { InvalidBooking } from '../../../domain/booking.errors';
 import { Booking as BookingRecord } from './booking.entity';
-import { toDomain, toRecord } from './booking.mapper';
+import { toDomain, toRecord, toStoredChanges } from './booking.mapper';
 
 const CANCELLED = 'cancelled';
 
@@ -126,7 +126,10 @@ export class MongoBookingRepository
   ): Promise<Result<Booking | null>> {
     try {
       const updated = await this.model
-        .findByIdAndUpdate(id, changes, { new: true, runValidators: true })
+        .findByIdAndUpdate(id, toStoredChanges(changes), {
+          new: true,
+          runValidators: true,
+        })
         .exec();
       return ok(updated ? toDomain(updated) : null);
     } catch (error) {

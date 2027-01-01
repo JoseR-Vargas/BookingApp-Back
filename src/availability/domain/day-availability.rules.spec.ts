@@ -1,6 +1,10 @@
 import { SEED_SCHEDULE } from '../../catalog/domain/seed-schedule';
 import { WeeklySchedule } from '../../shared/domain/schedule/schedule';
-import { AvailabilityLocation, ServiceSelection } from './availability';
+import {
+  AvailabilityLocation,
+  ServiceSelection,
+  locationAgenda,
+} from './availability';
 import {
   checkDate,
   dayAvailability,
@@ -20,6 +24,7 @@ const location = (
 });
 
 const selection = (totalDuration = 30): ServiceSelection => ({
+  mode: 'professional',
   services: [{ id: 'corte', name: 'Corte', duration: totalDuration }],
   professionals: [
     { id: 'ana', name: 'Ana' },
@@ -73,6 +78,7 @@ describe('dayAvailability', () => {
     expect(Object.keys(result)).toEqual([
       'date',
       'closed',
+      'mode',
       'location',
       'services',
       'totalDuration',
@@ -148,5 +154,94 @@ describe('dayAvailability', () => {
       ['09:00'],
       ['09:00', '12:00'],
     ]);
+  });
+});
+
+describe('dayAvailability of services without professional (spec 52)', () => {
+  const result = dayAvailability({
+    date: MONDAY,
+    dayOfWeek: 1,
+    location: location(),
+    selection: {
+      mode: 'location',
+      services: [{ id: 'cancha', name: 'Cancha', duration: 60 }],
+      professionals: [],
+      totalDuration: 60,
+    },
+    occupied: [
+      { professionalId: locationAgenda('principal'), slots: ['10:00'] },
+      { professionalId: locationAgenda('centro'), slots: ['15:00'] },
+      { professionalId: 'ana', slots: ['12:00'] },
+    ],
+  });
+
+  it('answers the free starts of the location, without professionals', () => {
+    expect(result.mode).toBe('location');
+    expect(result.professionals).toEqual([]);
+    expect(result.times?.[0]).toEqual({ time: '09:00', professionals: [] });
+  });
+
+  it('only the bookings without professional of that location block', () => {
+    const times = result.times?.map(({ time }) => time);
+    expect(times).not.toContain('09:30');
+    expect(times).not.toContain('10:00');
+    expect(times).toEqual(expect.arrayContaining(['12:00', '15:00']));
+  });
+});
+
+describe('dayAvailability of a day of blocks (spec 54)', () => {
+  const blocks = (...ranges: [number, number][]): string[] =>
+    ranges.flatMap(([from, to]) =>
+      Array.from({ length: (to - from) * 2 }, (_, i) => {
+        const minutes = from * 60 + i * 30;
+        return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${minutes % 60 ? '30' : '00'}`;
+      }),
+    );
+  const free = (day: string[], totalDuration: number, taken: string[] = []) => {
+    const input = {
+      date: MONDAY,
+      dayOfWeek: 1 as const,
+      location: location({
+        ...SEED_SCHEDULE,
+        weekly: { ...SEED_SCHEDULE.weekly, 1: { closed: false, blocks: day } },
+      }),
+    };
+    const [ana] = dayAvailability({
+      ...input,
+      selection: selection(totalDuration),
+      occupied: [{ professionalId: 'ana', slots: taken }],
+    }).professionals;
+    const { times } = dayAvailability({
+      ...input,
+      selection: { ...selection(totalDuration), mode: 'location' },
+      occupied: [{ professionalId: locationAgenda('principal'), slots: taken }],
+    });
+    // The location and the professionals read the same schedule.
+    expect(times?.map(({ time }) => time)).toEqual(ana.slots);
+    return ana.slots;
+  };
+  const SPLIT = blocks([9, 12], [15, 19]);
+
+  it('offers both stretches and nothing in the gap', () => {
+    expect(free(SPLIT, 30)).toEqual(SPLIT);
+  });
+
+  it('a longer booking never crosses the gap', () => {
+    const slots = free(SPLIT, 60);
+    expect(slots).toEqual(expect.arrayContaining(['11:00', '15:00', '18:00']));
+    expect(slots).not.toContain('11:30');
+    expect(slots).not.toContain('18:30');
+  });
+
+  it('a full day offers 00:00 and 23:30, and never crosses midnight', () => {
+    const FULL = blocks([0, 24]);
+    expect(free(FULL, 30)).toHaveLength(48);
+    const hour = free(FULL, 60);
+    expect(hour[0]).toBe('00:00');
+    expect(hour[hour.length - 1]).toBe('23:00');
+  });
+
+  it('bookings still block their slots', () => {
+    expect(free(SPLIT, 60, ['15:30'])).not.toContain('15:00');
   });
 });
