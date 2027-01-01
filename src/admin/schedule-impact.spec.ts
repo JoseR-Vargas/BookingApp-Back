@@ -111,6 +111,27 @@ describe('isOutsideSchedule', () => {
     ).toBe(false);
   });
 
+  it('judges the blocks after midnight by the hours of the next day (spec 57)', () => {
+    const day = (open: string, close: string) =>
+      ({ closed: false, open, close }) as const;
+    const late = (sunday: string): WeeklySchedule => ({
+      ...schedule,
+      weekly: {
+        ...schedule.weekly,
+        6: { closed: false, blocks: ['23:00', '23:30'] },
+        0: day('00:00', sunday),
+      },
+    });
+    const night = {
+      date: '2026-10-24',
+      time: '23:30',
+      slots: ['23:30', '24:00', '24:30'],
+    };
+    expect(isOutsideSchedule(night, late('01:00'))).toBe(false);
+    expect(isOutsideSchedule(night, late('00:30'))).toBe(true);
+    expect(isOutsideSchedule(night, schedule)).toBe(true);
+  });
+
   it('falls back to the start time for bookings without slots', () => {
     expect(
       isOutsideSchedule({ date: '2026-10-19', time: '19:30' }, schedule),
@@ -166,12 +187,24 @@ describe('ScheduleImpactService', () => {
     found = [];
   });
 
-  it('only loads non-cancelled bookings from today onwards', async () => {
+  it('counts the dawn of last night, and nothing else of yesterday (spec 57)', async () => {
+    const lastNight = { date: '2026-10-18', time: '23:00' };
+    found = [{ ...lastNight, slots: ['23:00', '23:30', '24:00'] }];
+    await expect(service.countAffected(schedule, '2026-10-19')).resolves.toBe(
+      1,
+    );
+    found = [{ ...lastNight, slots: ['23:00', '23:30'] }];
+    await expect(service.countAffected(schedule, '2026-10-19')).resolves.toBe(
+      0,
+    );
+  });
+
+  it('only loads non-cancelled bookings from last night onwards', async () => {
     await service.countAffected(schedule, '2026-10-19');
 
     expect(bookingModel.find).toHaveBeenCalledWith(
       {
-        date: trusted({ $gte: '2026-10-19' }),
+        date: trusted({ $gte: '2026-10-18' }),
         status: trusted({ $ne: 'cancelled' }),
       },
       { date: 1, time: 1, slots: 1 },
@@ -240,7 +273,7 @@ describe('ScheduleImpactService', () => {
 
       expect(bookingModel.find).toHaveBeenCalledWith(
         {
-          date: trusted({ $gte: '2026-10-19' }),
+          date: trusted({ $gte: '2026-10-18' }),
           status: trusted({ $ne: 'cancelled' }),
         },
         { date: 1, time: 1, slots: 1, 'location.id': 1 },

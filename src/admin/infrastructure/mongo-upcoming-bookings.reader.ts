@@ -7,6 +7,8 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, trusted } from 'mongoose';
 import { Booking } from '../../bookings/infrastructure/persistence/mongo/booking.entity';
+import { slotsFrom } from '../../availability/domain/occupancy.rules';
+import { addDays } from '../../shared/domain/schedule/schedule.rules';
 import { ScheduledBooking } from '../domain/schedule-impact.rules';
 import { UpcomingBookingsReader } from '../application/ports/upcoming-bookings.reader';
 
@@ -23,7 +25,7 @@ export class MongoUpcomingBookingsReader implements UpcomingBookingsReader {
     const bookings = await this.bookingModel
       .find(
         {
-          date: trusted({ $gte: today }),
+          date: trusted({ $gte: addDays(today, -1) }),
           status: trusted({ $ne: 'cancelled' }),
         },
         scope
@@ -32,6 +34,14 @@ export class MongoUpcomingBookingsReader implements UpcomingBookingsReader {
       )
       .lean<ScheduledBooking[]>()
       .exec();
-    return bookings;
+    return bookings.flatMap((booking) => {
+      if (booking.date >= today) return [booking];
+      // Of last night only what is left today counts (spec 57).
+      const slots = slotsFrom(today, {
+        date: booking.date,
+        slots: booking.slots ?? [],
+      });
+      return slots.length > 0 ? [{ ...booking, date: today, slots }] : [];
+    });
   }
 }

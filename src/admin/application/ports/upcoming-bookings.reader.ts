@@ -8,7 +8,8 @@ import { ScheduledBooking } from '../../domain/schedule-impact.rules';
 export interface UpcomingBookingsReader {
   /**
    * The non-cancelled bookings dated `today` or later, with the fields the
-   * impact needs. A failure of the store throws (an infrastructure failure,
+   * impact needs. One of last night that ends today comes as a booking of
+   * today with the slots after midnight (spec 57). A failure of the store throws (an infrastructure failure,
    * not a business one).
    */
   findUpcoming(

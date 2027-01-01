@@ -7,7 +7,9 @@ import type { OccupiedBooking } from '../../domain/availability';
  */
 export interface OccupiedSlotsReader {
   /**
-   * The bookings that block the agenda on `date` for any of the professionals.
+   * The bookings that block the agenda on `date` for any of the professionals. The
+   * slots are counted from the midnight of `date`: the night before brings the
+   * ones after its midnight, and the next day starts at '24:00' (spec 57).
    * Cancelled bookings never block. Occupancy is per professional, wherever
    * the booking happens: a booking at another location blocks the same hours.
    * A failure of the store throws (an infrastructure failure, not a business one).

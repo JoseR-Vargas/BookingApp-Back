@@ -2,7 +2,7 @@ import { BookingMode } from '../../shared/domain/booking-mode';
 import { Result, err, ok } from '../../shared/domain/result';
 import type { WeeklySchedule } from '../../shared/domain/schedule/schedule';
 import {
-  buildDaySlots,
+  buildReachableSlots,
   dayOfWeekFromIsoDate,
   offeredStarts,
   slotsRequired,
@@ -126,7 +126,8 @@ export function checkDate(date: string): Result<void, InvalidBooking> {
 
 /**
  * Consecutive slots a block of `totalDuration` minutes needs when it starts at
- * `time` (the schedule of its location decides the offered starts), or null.
+ * `time` (the schedule of its location decides the offered starts), or null. It may end
+ * the next day when the location is open then (spec 57).
  */
 export function windowSlotsFor(
   date: string,
@@ -143,7 +144,7 @@ export function windowSlotsFor(
   }
   const interval = schedule.slotIntervalMinutes;
   return windowSlots(
-    buildDaySlots(dayOfWeek, schedule),
+    buildReachableSlots(dayOfWeek, schedule),
     time,
     slotsRequired(totalDuration, interval),
     interval,

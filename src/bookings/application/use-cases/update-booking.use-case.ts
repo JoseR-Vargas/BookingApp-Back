@@ -65,7 +65,7 @@ export class UpdateBookingUseCase {
       );
       if (!resolved.ok) return resolved;
       const { location, ...derived } = resolved.value;
-      Object.assign(changes, derived);
+      Object.assign(changes, derived, { date: target.date });
       // The agenda of a booking without professional is its location: the
       // store needs to know which one, even for a booking made before them.
       if (!derived.professional) changes.location = location;

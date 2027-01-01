@@ -66,7 +66,8 @@ legacy callers), for professionals and bookings without the new field, and by th
 
 A professional assigned to a location is offered during that location's **whole** schedule; there
 is no per-day calendar between locations (stage 2). Occupancy stays per professional: the unique
-index `uniq_confirmed_professional_date_slot` is on `(professional.id, date, slots)`, not on the
+indexes `uniq_confirmed_professional_date_slot` on `(professional.id, date, slots)` and
+`uniq_confirmed_professional_block` on `(professional.id, blocks)` are not on the
 location, so a professional booked at one location is blocked at the same time at every other one
 (both in availability and, as a last line of defence, by the index when two requests race).
 Deactivating a location does not remove it from a professional's `locationIds`; the public

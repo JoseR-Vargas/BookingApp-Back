@@ -41,7 +41,26 @@ export function toMinutes(time: string): number | null {
   return hours * 60 + minutes;
 }
 
-function toTime(minutes: number): string {
+/** `date` plus `offset` days, as 'YYYY-MM-DD' (pure calendar arithmetic). */
+export function addDays(date: string, offset: number): string {
+  const [year, month, day] = date.split('-').map(Number);
+  const moved = new Date(Date.UTC(year, month - 1, day + offset));
+  return moved.toISOString().slice(0, 10);
+}
+
+/** Minutes of a day. */
+export const DAY_MINUTES = 24 * 60;
+
+/**
+ * Minutes of a slot since the midnight of its day. Unlike `toMinutes`, it
+ * reads the slots of the next day, which keep counting: '24:00', '24:30'.
+ */
+export function slotMinutes(slot: string): number {
+  const [hours, minutes] = (slot ?? '').split(':').map(Number);
+  return hours * 60 + minutes;
+}
+
+export function toTime(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   return `${String(hours).padStart(2, '0')}:${String(rest).padStart(2, '0')}`;
@@ -109,6 +128,24 @@ export function buildDaySlots(
   schedule: WeeklySchedule,
 ): string[] {
   return slotsEvery(schedule.weekly[dayOfWeek], schedule.slotIntervalMinutes);
+}
+
+/**
+ * The slots a booking that starts that day may occupy: the ones of the day and
+ * the ones of the next day, which keep counting from '24:00' (spec 57). A
+ * window only crosses midnight when both days are open around it.
+ */
+export function buildReachableSlots(
+  dayOfWeek: DayOfWeek,
+  schedule: WeeklySchedule,
+): string[] {
+  const nextDay = ((dayOfWeek + 1) % 7) as DayOfWeek;
+  return [
+    ...buildDaySlots(dayOfWeek, schedule),
+    ...buildDaySlots(nextDay, schedule).map((slot) =>
+      toTime(slotMinutes(slot) + DAY_MINUTES),
+    ),
+  ];
 }
 
 /**

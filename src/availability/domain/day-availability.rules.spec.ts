@@ -245,3 +245,75 @@ describe('dayAvailability of a day of blocks (spec 54)', () => {
     expect(free(SPLIT, 60, ['15:30'])).not.toContain('15:00');
   });
 });
+
+describe('bookings that end the next day (spec 57)', () => {
+  const ALL_DAY = Array.from(
+    { length: 48 },
+    (_, i) =>
+      `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`,
+  );
+  const open = { closed: false as const, blocks: ALL_DAY };
+  const scheduleWith = (tuesday: WeeklySchedule['weekly'][2]) =>
+    ({
+      ...SEED_SCHEDULE,
+      startIntervalMinutes: 30,
+      weekly: {
+        0: open,
+        1: open,
+        2: tuesday,
+        3: open,
+        4: open,
+        5: open,
+        6: open,
+      },
+    }) as WeeklySchedule;
+  const starts = (
+    tuesday: WeeklySchedule['weekly'][2],
+    minutes: number,
+    slots: string[] = [],
+  ) =>
+    dayAvailability({
+      date: MONDAY,
+      dayOfWeek: 1,
+      location: location(scheduleWith(tuesday)),
+      selection: selection(minutes),
+      occupied: [{ professionalId: 'ana', slots }],
+    }).professionals[0].slots;
+
+  it('offers every start of a day that is followed by an open one', () => {
+    expect(starts(open, 340)).toEqual(ALL_DAY);
+  });
+
+  it.each([
+    ['is closed', { closed: true as const }, '18:00'],
+    [
+      'opens later',
+      { closed: false as const, open: '09:00', close: '18:00' },
+      '18:00',
+    ],
+    [
+      'closes at 02:00',
+      { closed: false as const, open: '00:00', close: '02:00' },
+      '20:00',
+    ],
+  ])('ends in time when the next day %s', (_, tuesday, last) => {
+    expect(starts(tuesday, 340).at(-1)).toBe(last);
+  });
+
+  it('does not reach the next day from a day that closes before midnight', () => {
+    const schedule = scheduleWith(open);
+    schedule.weekly[1] = { closed: false, open: '09:00', close: '23:00' };
+    const { professionals } = dayAvailability({
+      date: MONDAY,
+      dayOfWeek: 1,
+      location: location(schedule),
+      selection: selection(120),
+      occupied: [],
+    });
+    expect(professionals[0].slots.at(-1)).toBe('21:00');
+  });
+
+  it('leaves out the starts that run into a booking of the next day', () => {
+    expect(starts(open, 120, ['25:00']).slice(-2)).toEqual(['22:30', '23:00']);
+  });
+});

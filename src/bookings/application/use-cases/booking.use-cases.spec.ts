@@ -969,6 +969,78 @@ describe('a day of 30-minute blocks (spec 54)', () => {
   });
 });
 
+describe('bookings that end the next day (spec 57)', () => {
+  // Open around the clock; 2026-03-25 is a Wednesday.
+  const open = () => {
+    const app = buildBookings();
+    const blocks = Array.from(
+      { length: 48 },
+      (_, i) =>
+        `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`,
+    );
+    const day = { closed: false as const, blocks };
+    app.catalog.schedule = {
+      ...app.catalog.schedule,
+      startIntervalMinutes: 30,
+      weekly: { 0: day, 1: day, 2: day, 3: day, 4: day, 5: day, 6: day },
+    };
+    const van = (time: string, overrides = {}) =>
+      input({ services: [{ id: 'van', duration: 180 }], time, ...overrides });
+    const free = async (date: string, time: string) =>
+      value(
+        await app.checkSlot.execute({
+          date,
+          time,
+          professionalId: 'alex',
+          serviceIds: ['van'],
+          duration: 120,
+        }),
+      ).available;
+    return { app, van, free };
+  };
+  const NEXT = '2026-03-26';
+
+  it('takes the night of its date and the dawn of the next day', async () => {
+    const { app, van, free } = open();
+    const { booking } = value(await app.create.execute(van('23:00')));
+    expect(booking).toMatchObject({
+      date: '2026-03-25',
+      time: '23:00',
+      slots: ['23:00', '23:30', '24:00', '24:30', '25:00', '25:30'],
+    });
+    expect(await free(NEXT, '01:30')).toBe(false);
+    expect(await free(NEXT, '02:00')).toBe(true);
+    failure(await app.create.execute(van('01:00', { date: NEXT })));
+    value(await app.create.execute(van('02:00', { date: NEXT })));
+  });
+
+  it('a booking at dawn keeps the night before away from it', async () => {
+    const { app, van, free } = open();
+    value(await app.create.execute(van('01:00', { date: NEXT })));
+    expect(await free('2026-03-25', '23:00')).toBe(true);
+    expect(await free('2026-03-25', '23:30')).toBe(false);
+    failure(await app.create.execute(van('23:00')));
+  });
+
+  it('moving one does not clash with itself, and frees the dawn', async () => {
+    const { app, van, free } = open();
+    const { booking } = value(await app.create.execute(van('23:00')));
+    const moved = value(
+      await app.update.execute(booking.id, { time: '23:30' }),
+    );
+    expect(moved?.slots.at(-1)).toBe('26:00');
+    value(await app.update.execute(booking.id, { time: '20:00' }));
+    expect(await free(NEXT, '00:00')).toBe(true);
+  });
+
+  it('refuses it when the location does not open that dawn', async () => {
+    const { app, van } = open();
+    app.catalog.schedule.weekly[4] = { closed: true };
+    failure(await app.create.execute(van('21:30')));
+    value(await app.create.execute(van('21:00')));
+  });
+});
+
 describe('services by the hour (spec 56)', () => {
   const van = (duration?: number, overrides = {}) =>
     input({ services: [{ id: 'van', duration }], ...overrides });

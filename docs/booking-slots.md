@@ -30,6 +30,8 @@
 - There is no gap between bookings: a booking that ends exactly at `:00` or `:30` frees that
   same time for the next client.
 - The last start must leave the whole window before closing.
+- A booking may end the next day when the location is open on both sides of midnight
+  ([Bookings past midnight](#bookings-past-midnight-spec-57)).
 
 | Start | Duration | Blocks occupied     | Next free start |
 | ----- | -------- | ------------------- | --------------- |
@@ -44,10 +46,25 @@ rejected with the usual "horario no disponible" error. Bookings made before the 
 changed stay valid even if they fall off the new starts; they are not counted as out of hours.
 
 `GET /api/availability` returns, per professional, only the free start times. Double booking is
-prevented by the partial unique index on `{ professional.id, date, slots }` (confirmed bookings).
+prevented by two partial unique indexes on the confirmed bookings: `{ professional.id, date, slots }`
+and `{ professional.id, blocks }`, which also sees a clash between two dates.
 The index is per **professional**, not per location: a professional who rotates between
 locations cannot be booked at two of them at the same time, and an availability lookup for one
 location hides the hours the professional already has booked at another.
+
+## Bookings past midnight (spec 57)
+
+- The day must be open until midnight and the next one from `00:00`, for as long as the booking
+  lasts. Otherwise the last start is the one that ends at closing time.
+- `date` and `time` are the ones of the start. `slots` keeps counting: a 2-hour booking at `23:00`
+  has `23:00`, `23:30`, `24:00`, `24:30`.
+- `blocks` (stored, never in the API) has the real date of each slot: `2027-01-09T00:30`. The
+  mapper derives it from `date` and `slots`, so both change together.
+- Bookings stored before this spec have no `blocks` and need no migration: the check made before
+  storing reads `slots` of the day, the day before and the day after.
+- Going back to an older backend hides the blocks after midnight: review those bookings first, and
+  drop the index `uniq_confirmed_professional_block`, because that backend does not update `blocks`.
+  Before coming back, unset `blocks` on the bookings it changed.
 
 ## Hours of a day: open/close or blocks (spec 54)
 

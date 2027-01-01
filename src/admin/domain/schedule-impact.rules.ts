@@ -2,10 +2,16 @@
 // Whether a booking still fits a schedule. Pure: the schedule and the booking are data, the
 // timezone is a parameter (never read from the environment here).
 
-import { WeeklySchedule } from '../../shared/domain/schedule/schedule';
 import {
+  DayOfWeek,
+  WeeklySchedule,
+} from '../../shared/domain/schedule/schedule';
+import {
+  DAY_MINUTES,
   dayOfWeekFromIsoDate,
   isOpenAt,
+  slotMinutes,
+  toTime,
 } from '../../shared/domain/schedule/schedule.rules';
 import { getBusinessNow } from '../../shared/domain/business-time';
 
@@ -36,9 +42,13 @@ export function currentBusinessDate(
   );
 }
 
+/** The time of a slot of the next day ('24:30' is '00:30'); no valid time for the others. */
+const nextDayTime = (slot: string): string =>
+  toTime(slotMinutes(slot) - DAY_MINUTES);
+
 /**
  * Whether the booking's day is closed in `schedule` or any slot it occupies
- * falls outside its open hours. Bookings without slots (legacy
+ * falls outside the open hours of its day. Bookings without slots (legacy
  * data) are judged by their start time. Invalid dates are never counted.
  */
 export function isOutsideSchedule(
@@ -50,6 +60,9 @@ export function isOutsideSchedule(
     return false;
   }
   const day = schedule.weekly[dayOfWeek];
+  const nextDay = schedule.weekly[((dayOfWeek + 1) % 7) as DayOfWeek];
   const times = booking.slots?.length ? booking.slots : [booking.time];
-  return times.some((time) => !isOpenAt(day, time));
+  return times.some(
+    (time) => !isOpenAt(day, time) && !isOpenAt(nextDay, nextDayTime(time)),
+  );
 }

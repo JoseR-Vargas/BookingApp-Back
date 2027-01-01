@@ -5,6 +5,11 @@ import {
   OccupiedBooking,
   locationAgenda,
 } from '../../../../availability/domain/availability';
+import {
+  blocksOf,
+  datesSharingBlocks,
+  slotsFrom,
+} from '../../../../availability/domain/occupancy.rules';
 import { BookingActivityReader } from '../../../application/ports/booking-activity.reader';
 import { BookingReader } from '../../../application/ports/booking.reader';
 import { BookingWriter } from '../../../application/ports/booking.writer';
@@ -126,12 +131,12 @@ export class InMemoryBookingRepository
         .map(({ booking }) => booking)
         .filter(
           (booking) =>
-            booking.date === date &&
+            datesSharingBlocks(date).includes(booking.date) &&
             agendaOf(booking) === professionalId &&
             booking.status !== 'cancelled' &&
             booking.id !== excludeId,
         )
-        .map((booking) => ({ slots: [...booking.slots] })),
+        .map((booking) => ({ slots: slotsFrom(date, booking) })),
     );
   }
 
@@ -234,14 +239,15 @@ export class InMemoryBookingRepository
       this.all()
         .filter(
           (booking) =>
-            booking.date === date &&
+            datesSharingBlocks(date).includes(booking.date) &&
             booking.status !== 'cancelled' &&
             professionalIds.includes(agendaOf(booking)),
         )
         .map((booking) => ({
           professionalId: agendaOf(booking),
-          slots: booking.slots,
-        })),
+          slots: slotsFrom(date, booking),
+        }))
+        .filter(({ slots }) => slots.length > 0),
     );
   }
 
@@ -292,18 +298,18 @@ export class InMemoryBookingRepository
     return found ? copy(found.booking) : null;
   }
 
-  /** The unique index: one confirmed booking per professional, date and slot. */
+  /** The unique index: one confirmed booking per professional and real block. */
   private blockTaken(candidate: Booking): boolean {
     if (candidate.status !== 'confirmed') {
       return false;
     }
+    const blocks = new Set(blocksOf(candidate));
     return this.stored.some(
       ({ booking }) =>
         booking.id !== candidate.id &&
         booking.status === 'confirmed' &&
         agendaOf(booking) === agendaOf(candidate) &&
-        booking.date === candidate.date &&
-        booking.slots.some((slot) => candidate.slots.includes(slot)),
+        blocksOf(booking).some((block) => blocks.has(block)),
     );
   }
 }

@@ -74,7 +74,10 @@ describeBookingActivityContract('bookings (in memory)', () => {
           professional: { id: booking.professionalId, name: 'Pro' },
           date: booking.date,
           time,
-          slots: [`slot-${seq}`],
+          // One minute per booking, so none blocks another.
+          slots: [
+            `${String(Math.floor(seq / 60)).padStart(2, '0')}:${String(seq % 60).padStart(2, '0')}`,
+          ],
           status: booking.status,
         },
         `hash-${++seq}`,
