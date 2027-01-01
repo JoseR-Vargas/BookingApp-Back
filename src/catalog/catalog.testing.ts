@@ -267,7 +267,11 @@ export function createFakeCatalog(initial?: {
     professionals,
     locations,
   );
-  const updateService = new UpdateServiceUseCase(services, professionals);
+  const updateService = new UpdateServiceUseCase(
+    services,
+    professionals,
+    services,
+  );
   const useCases = {
     listLocations: new ListLocationsUseCase(locations),
     getLocation: new GetLocationUseCase(locations),

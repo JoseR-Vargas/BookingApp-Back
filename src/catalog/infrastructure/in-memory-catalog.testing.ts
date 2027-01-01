@@ -74,7 +74,11 @@ export function inMemoryCatalog(
     professionals,
     locations,
   );
-  const updateService = new UpdateServiceUseCase(services, professionals);
+  const updateService = new UpdateServiceUseCase(
+    services,
+    professionals,
+    services,
+  );
   return {
     professionals,
     services,

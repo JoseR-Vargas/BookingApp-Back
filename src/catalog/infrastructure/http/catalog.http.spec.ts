@@ -477,6 +477,8 @@ describe('Catalog professional and service routes (swap proof: in-memory adapter
       expect(res.body).toEqual({
         id: 'corte-clasico',
         ...svc,
+        pricing: 'fixed',
+        maxDuration: null,
         icon: 'fas fa-star',
         active: true,
       });

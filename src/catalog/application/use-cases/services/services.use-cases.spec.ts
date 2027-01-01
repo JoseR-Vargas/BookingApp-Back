@@ -22,6 +22,8 @@ const INPUT = {
   description: 'Corte a tijera',
   price: 1500,
   duration: 45,
+  pricing: 'fixed' as const,
+  maxDuration: null,
   professionals: ['alex-garcia'],
   active: true,
 };
@@ -41,6 +43,60 @@ function setup() {
 }
 
 describe('service use cases (in-memory adapters)', () => {
+  describe('a service by the hour (spec 56)', () => {
+    const hourly = {
+      pricing: 'hourly' as const,
+      duration: 120,
+      maxDuration: 480,
+    };
+    const messageOf = (result: { ok: boolean; error?: Error }) =>
+      result.ok ? 'ok' : result.error?.message;
+
+    it('turns a fixed service into one by the hour and back, dropping the maximum', async () => {
+      const { useCases } = setup();
+      const update = (patch: object) =>
+        useCases.updateService.execute({ id: 'servicio-basico', patch });
+
+      expect(valueOf(await update(hourly))).toMatchObject(hourly);
+      expect(valueOf(await update({ duration: 180 }))).toMatchObject({
+        ...hourly,
+        duration: 180,
+      });
+      expect(valueOf(await update({ pricing: 'fixed' }))).toMatchObject({
+        pricing: 'fixed',
+        duration: 180,
+        maxDuration: null,
+      });
+    });
+
+    it('judges an edit on the whole service and stores nothing when it breaks a rule', async () => {
+      const { useCases, services } = setup();
+      const update = (patch: object) =>
+        useCases.updateService.execute({ id: 'servicio-basico', patch });
+
+      expect(messageOf(await update({ pricing: 'hourly' }))).toBe(
+        'Ingresa el máximo de horas.',
+      );
+      expect(messageOf(await update({ duration: 481 }))).toBe(
+        'duration must be an integer between 5 and 480',
+      );
+      await update(hourly);
+      expect(messageOf(await update({ duration: 510 }))).toBe(
+        'El máximo de horas no puede ser menor que el mínimo.',
+      );
+      expect(await services.find('servicio-basico')).toMatchObject(hourly);
+    });
+
+    it('answers not found for the pricing of an unknown service', async () => {
+      const { useCases } = setup();
+      expect(
+        messageOf(
+          await useCases.updateService.execute({ id: 'nope', patch: hourly }),
+        ),
+      ).toBe('Service "nope" not found');
+    });
+  });
+
   describe('CreateServiceUseCase', () => {
     it('stores the service with a slug id and the default icon', async () => {
       const { useCases, services } = setup();

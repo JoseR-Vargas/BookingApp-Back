@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
+import { ServicePricing } from '../../../../shared/domain/service-pricing';
 import { tenantScopePlugin } from '../../../../shared/infrastructure/mongo/tenant-scope.plugin';
 
 /** A bookable service stored in the `services` collection. */
@@ -15,13 +16,21 @@ export class ServiceRecord {
   @Prop({ type: String, default: '' })
   description: string;
 
-  /** Integer >= 0. */
+  /** Integer >= 0. By the hour (spec 56): the price of one hour. */
   @Prop({ type: Number, required: true })
   price: number;
 
-  /** Minutes, integer between 5 and 480. */
+  /** Minutes, integer between 5 and 480; by the hour, the minimum. */
   @Prop({ type: Number, required: true })
   duration: number;
+
+  /** Absent in the services stored before spec 56: a fixed price. */
+  @Prop({ type: String, required: false })
+  pricing?: ServicePricing;
+
+  /** Minutes: the maximum of a service by the hour. */
+  @Prop({ type: Number, required: false })
+  maxDuration?: number | null;
 
   /** Ids of the professionals that offer this service. */
   @Prop({ type: [String], default: [] })

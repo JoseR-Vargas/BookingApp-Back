@@ -38,7 +38,9 @@ export type ServiceSelectionFailure =
   | 'duplicate'
   | 'unknown'
   /** Services with and without professional together (spec 52). */
-  | 'mixed';
+  | 'mixed'
+  /** The hours asked for do not fit the services (spec 56): `detail` says why. */
+  | 'duration';
 
 const SELECTION_MESSAGES: Record<
   ServiceSelectionFailure,
@@ -49,6 +51,7 @@ const SELECTION_MESSAGES: Record<
   unknown: (serviceId) => `Service "${serviceId}" not found`,
   mixed: () =>
     'Este servicio se reserva aparte: no se combina con servicios con profesional.',
+  duration: () => 'la duración elegida no es válida',
 };
 
 /**
@@ -59,10 +62,11 @@ export class ServiceSelectionFailed extends DomainError {
   constructor(
     readonly failure: ServiceSelectionFailure,
     readonly serviceId?: string,
+    readonly detail?: string,
   ) {
     super(
       failure === 'unknown' ? 'not-found' : 'validation',
-      SELECTION_MESSAGES[failure](serviceId),
+      detail ?? SELECTION_MESSAGES[failure](serviceId),
     );
   }
 }

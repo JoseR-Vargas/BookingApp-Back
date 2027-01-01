@@ -38,6 +38,8 @@ describe('validateServiceCreate', () => {
       description: 'Corte clásico',
       price: 1500,
       duration: 45,
+      pricing: 'fixed',
+      maxDuration: null,
       professionals: ['alex-garcia', 'maria-lopez'],
       active: true,
     });
@@ -147,7 +149,7 @@ describe('validateServiceUpdate', () => {
     });
     rejects(
       validateServiceUpdate({}),
-      'body must include at least one editable field (name, description, price, duration, professionals, active)',
+      'body must include at least one editable field (name, description, price, duration, pricing, maxDuration, professionals, active)',
     );
   });
 });
@@ -177,6 +179,8 @@ describe('newService', () => {
       description: '',
       price: 1,
       duration: 30,
+      pricing: 'fixed' as const,
+      maxDuration: null,
       professionals: ['a'],
       active: true,
     };
