@@ -118,6 +118,12 @@ las reservas nuevas **sondeando** cada 5 segundos (`GET /api/bookings/ids`). Con
 no cambia: es una limitación del hosting, no del dominio. Si querés avisos instantáneos, el backend
 tiene que mudarse a un host con proceso vivo (Render, Fly, Railway).
 
+## Nota: el email de la reserva
+
+La respuesta al cliente no espera al email. El envío se registra con `waitUntil` de Vercel, que
+mantiene viva la función hasta que termina (dentro del `maxDuration`). Si ese contexto no está, el
+back espera el envío antes de responder. Un email que falla queda en los logs y no afecta la reserva.
+
 ## Backup diario cifrado (GitHub Actions)
 
 El workflow `.github/workflows/db-backup.yml` hace todos los días a las 04:00 de Montevideo un dump

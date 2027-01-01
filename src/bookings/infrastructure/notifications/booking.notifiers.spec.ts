@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { Booking } from '../../domain/booking';
 import {
+  BackgroundBookingNotifier,
   CompositeBookingNotifier,
   EmailBookingNotifier,
   SocketBookingNotifier,
@@ -87,5 +88,25 @@ describe('the booking notifications', () => {
     );
 
     expect(working.created).toHaveBeenCalledWith(booking, 't');
+  });
+
+  it('hands the notifications over instead of waiting for them', async () => {
+    const inner = {
+      created: jest.fn(() => new Promise<void>(() => undefined)),
+      cancelled: jest.fn(() => new Promise<void>(() => undefined)),
+    };
+    const tasks: Promise<void>[] = [];
+    const notifier = new BackgroundBookingNotifier(inner, (task) => {
+      tasks.push(task);
+      return Promise.resolve();
+    });
+
+    // The inner ones never finish: this only ends because nobody waits.
+    await notifier.created(booking, 't');
+    await notifier.cancelled(booking);
+
+    expect(inner.created).toHaveBeenCalledWith(booking, 't');
+    expect(inner.cancelled).toHaveBeenCalledWith(booking);
+    expect(tasks).toHaveLength(2);
   });
 });
