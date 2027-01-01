@@ -31,8 +31,8 @@ const CARD_FIELDS: [field: keyof HomeCardText, label: string, max: number][] = [
   ['text', 'Texto de la tarjeta', 160],
 ];
 
-/** Line breaks included: every text is a single line. */
-const CONTROL_CHARACTER = /\p{Cc}/u;
+/** Line breaks included, also U+2028 and U+2029: every text is a single line. */
+const CONTROL_CHARACTER = /[\p{Cc}\p{Zl}\p{Zp}]/u;
 
 /** The trimmed text, or null when it is empty. */
 function text(

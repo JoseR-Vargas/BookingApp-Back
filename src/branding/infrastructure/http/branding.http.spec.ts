@@ -127,6 +127,28 @@ describe('Branding HTTP contract (swap proof: in-memory adapter bound)', () => {
       expect(bodyOf(read).homeTexts).toEqual(homeTexts);
     });
 
+    it('saves and publishes every text, cards included', async () => {
+      const homeTexts = {
+        heroEyebrow: 'Etiqueta',
+        heroTitle: 'Título',
+        heroSubtitle: 'Bajada',
+        reserveButton: 'Reservar',
+        servicesTitle: 'Servicios',
+        servicesSubtitle: 'Lo que hacemos',
+        servicesButton: 'Ver todo',
+        footerTagline: 'Lema',
+        cards: [
+          { title: 'Uno', text: 'Primera' },
+          { title: 'Dos', text: 'Segunda' },
+          { title: 'Tres', text: 'Tercera' },
+        ],
+      };
+      const saved = await put(homeTexts).expect(200);
+      expect(bodyOf(saved).homeTexts).toEqual(homeTexts);
+      const read = await server().get('/api/branding').expect(200);
+      expect(bodyOf(read).homeTexts).toEqual(homeTexts);
+    });
+
     it('replaces the whole object: a missing text goes back to the default', async () => {
       await put({ heroTitle: 'Uno', footerTagline: 'Dos' }).expect(200);
       const res = await put({ footerTagline: 'Dos' }).expect(200);
