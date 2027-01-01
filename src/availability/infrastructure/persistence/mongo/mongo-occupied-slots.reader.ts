@@ -4,8 +4,13 @@ import { Model, trusted } from 'mongoose';
 import { Booking } from '../../../../bookings/schemas/booking.schema';
 import { OccupiedSlotsReader } from '../../../application/ports/occupied-slots.reader';
 import { OccupiedBooking } from '../../../domain/availability';
+import {
+  DatedBooking,
+  datesSharingBlocks,
+  slotsFrom,
+} from '../../../domain/occupancy.rules';
 
-type BookedSlot = { professional?: { id: string }; slots: string[] };
+type BookedSlot = DatedBooking & { professional?: { id: string } };
 
 /**
  * Reads the blocked slots from the bookings collection through the `Booking`
@@ -27,18 +32,19 @@ export class MongoOccupiedSlotsReader implements OccupiedSlotsReader {
     const found = await this.bookings
       .find(
         {
-          date,
+          date: trusted({ $in: datesSharingBlocks(date) }),
           'professional.id': trusted({ $in: professionalIds }),
           status: trusted({ $ne: 'cancelled' }),
         },
-        { 'professional.id': 1, slots: 1 },
+        { 'professional.id': 1, date: 1, slots: 1 },
       )
       .lean<BookedSlot[]>()
       .exec();
-    return found.flatMap((booking) =>
-      booking.professional
-        ? [{ professionalId: booking.professional.id, slots: booking.slots }]
-        : [],
-    );
+    return found.flatMap((booking) => {
+      const slots = slotsFrom(date, booking);
+      return booking.professional && slots.length > 0
+        ? [{ professionalId: booking.professional.id, slots }]
+        : [];
+    });
   }
 }

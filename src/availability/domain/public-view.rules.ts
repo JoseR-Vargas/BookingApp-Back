@@ -1,5 +1,6 @@
 import { Result, err, ok } from '../../shared/domain/result';
 import type { OpenHours } from '../../shared/domain/schedule/schedule';
+import { addDays } from '../../shared/domain/schedule/schedule.rules';
 import {
   Availability,
   LocationSummary,
@@ -10,13 +11,6 @@ import {
   LocationNotFound,
   PublishedServiceNotFound,
 } from './availability.errors';
-
-/** `date` plus `offset` days, as 'YYYY-MM-DD' (pure calendar arithmetic). */
-export function addDays(date: string, offset: number): string {
-  const [year, month, day] = date.split('-').map(Number);
-  const moved = new Date(Date.UTC(year, month - 1, day + offset));
-  return moved.toISOString().slice(0, 10);
-}
 
 /** `count` consecutive dates starting today: the days the public page shows. */
 export function publicDates(today: string, count: number): string[] {

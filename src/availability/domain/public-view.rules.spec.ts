@@ -1,6 +1,6 @@
+import { addDays } from '../../shared/domain/schedule/schedule.rules';
 import { LocationSummary, PublishedService } from './availability';
 import {
-  addDays,
   pickLocation,
   pickService,
   publicDates,

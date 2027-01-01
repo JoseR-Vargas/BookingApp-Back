@@ -1,4 +1,5 @@
 import type { OccupiedBooking } from '../../../domain/availability';
+import { datesSharingBlocks, slotsFrom } from '../../../domain/occupancy.rules';
 import type { SeedOccupancy } from '../../../application/ports/occupied-slots.reader.contract';
 import type { OccupiedSlotsReader } from '../../../application/ports/occupied-slots.reader';
 
@@ -19,14 +20,15 @@ export class InMemoryOccupiedSlotsReader implements OccupiedSlotsReader {
       this.bookings
         .filter(
           (b) =>
-            b.date === date &&
+            datesSharingBlocks(date).includes(b.date) &&
             b.status !== 'cancelled' &&
             professionalIds.includes(b.professionalId),
         )
         .map((b) => ({
           professionalId: b.professionalId,
-          slots: [...b.slots],
-        })),
+          slots: slotsFrom(date, b),
+        }))
+        .filter(({ slots }) => slots.length > 0),
     );
   }
 }

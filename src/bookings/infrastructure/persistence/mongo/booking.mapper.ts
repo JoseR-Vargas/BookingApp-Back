@@ -3,6 +3,7 @@ import {
   isLocationAgenda,
   locationAgenda,
 } from '../../../../availability/domain/availability';
+import { blocksOf } from '../../../../availability/domain/occupancy.rules';
 import {
   Booking,
   BookingChanges,
@@ -81,17 +82,29 @@ function toStoredProfessional(
   return { id: agenda, name: agenda };
 }
 
-/** The changes of an update, as they are stored. */
+/**
+ * The changes of an update, as they are stored. `blocks` follows the slots and
+ * never comes from outside.
+ */
 export function toStoredChanges(changes: BookingChanges): BookingChanges {
-  return changes.professional === null
-    ? {
-        ...changes,
-        professional: toStoredProfessional(
-          null,
-          changes.location as BookingPlace | undefined,
-        ),
-      }
-    : changes;
+  const stored: BookingChanges = { ...changes };
+  delete stored.blocks;
+  if (changes.slots) {
+    if (!changes.date) {
+      throw new Error('The slots of a booking change together with its date');
+    }
+    stored.blocks = blocksOf({
+      date: changes.date as string,
+      slots: changes.slots as string[],
+    });
+  }
+  if (changes.professional === null) {
+    stored.professional = toStoredProfessional(
+      null,
+      changes.location as BookingPlace | undefined,
+    );
+  }
+  return stored;
 }
 
 /** The document to store for a new booking, with the hash of its cancel token. */
@@ -107,6 +120,7 @@ export function toRecord(booking: NewBooking, cancelTokenHash: string): Plain {
     professional: toStoredProfessional(booking.professional, booking.location),
     location: booking.location,
     slots: booking.slots,
+    blocks: blocksOf(booking),
     status: booking.status,
     cancelTokenHash,
   };

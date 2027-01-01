@@ -100,6 +100,21 @@ export const INDEX_PLANS: readonly IndexPlan[] = [
       },
     },
   },
+  // The real blocks of a booking, past midnight included (spec 57).
+  {
+    collection: 'bookings',
+    create: {
+      key: { tenantId: 1, 'professional.id': 1, blocks: 1 },
+      options: {
+        name: 'uniq_confirmed_professional_block',
+        unique: true,
+        partialFilterExpression: {
+          status: 'confirmed',
+          blocks: { $exists: true },
+        },
+      },
+    },
+  },
   {
     collection: 'bookings',
     create: { key: { tenantId: 1, date: 1 } },

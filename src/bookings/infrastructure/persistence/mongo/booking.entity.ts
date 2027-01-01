@@ -93,9 +93,20 @@ export class Booking extends Document {
   @Prop({ required: true })
   time: string;
 
-  /** Slot start times ('HH:MM') the booking occupies. Computed server-side. */
+  /**
+   * Slot start times ('HH:MM') the booking occupies; '24:00' and later belong
+   * to the next day. Computed server-side.
+   */
   @Prop({ type: [String], required: true })
   slots: string[];
+
+  /**
+   * The same slots with their real date ('YYYY-MM-DDTHH:mm'), for the unique
+   * index that sees a clash between two dates (spec 57). Derived from `date`
+   * and `slots` by the mapper; absent on bookings stored before it.
+   */
+  @Prop({ type: [String], default: undefined, select: false })
+  blocks?: string[];
 
   @Prop({ default: '' })
   notes: string;
@@ -166,6 +177,23 @@ BookingSchema.index(
     partialFilterExpression: {
       status: 'confirmed',
       slots: { $exists: true },
+    },
+  },
+);
+
+/**
+ * One confirmed booking per professional and real block, so a booking that
+ * ends after midnight clashes with the ones of the next day (spec 57). The
+ * index above stays for the bookings stored without `blocks`.
+ */
+BookingSchema.index(
+  { tenantId: 1, 'professional.id': 1, blocks: 1 },
+  {
+    name: 'uniq_confirmed_professional_block',
+    unique: true,
+    partialFilterExpression: {
+      status: 'confirmed',
+      blocks: { $exists: true },
     },
   },
 );

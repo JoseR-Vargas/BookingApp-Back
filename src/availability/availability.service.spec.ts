@@ -30,8 +30,13 @@ const times = (first: string, last: string): string[] => {
 describe('AvailabilityService', () => {
   let service: AvailabilityService;
   let fake: ReturnType<typeof createFakeCatalog>;
-  let bookings: unknown[];
-  const exec = jest.fn(() => Promise.resolve(bookings));
+  let bookings: object[];
+  // Every booking of these tests is of the Monday they ask for.
+  const exec = jest.fn(() =>
+    Promise.resolve(
+      bookings.map((booking) => ({ date: '2026-10-19', ...booking })),
+    ),
+  );
   const lean = jest.fn(() => ({ exec }));
   const bookingModel = { find: jest.fn(() => ({ lean })) };
 
@@ -79,7 +84,7 @@ describe('AvailabilityService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('loads non-cancelled bookings for the date and the common professionals in one query', async () => {
+  it('loads non-cancelled bookings for the date, the days around it and the common professionals in one query', async () => {
     await service.getAvailability('2026-10-19', ['servicio-basico']);
 
     expect(bookingModel.find).toHaveBeenCalledTimes(1);
@@ -88,7 +93,7 @@ describe('AvailabilityService', () => {
       Record<string, unknown>,
     ];
     expect(filter).toEqual({
-      date: '2026-10-19',
+      date: trusted({ $in: ['2026-10-18', '2026-10-19', '2026-10-20'] }),
       'professional.id': trusted({ $in: ['alex-garcia', 'maria-lopez'] }),
       // The operators the reader writes are marked trusted for `sanitizeFilter` (spec 42).
       status: trusted({ $ne: 'cancelled' }),

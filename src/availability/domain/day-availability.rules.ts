@@ -5,6 +5,7 @@ import type {
 } from '../../shared/domain/schedule/schedule';
 import {
   buildDaySlots,
+  buildReachableSlots,
   dayOfWeekFromIsoDate,
   offeredStarts,
   slotsRequired,
@@ -39,7 +40,10 @@ export interface DayAvailabilityInput {
   dayOfWeek: DayOfWeek;
   location: AvailabilityLocation;
   selection: ServiceSelection;
-  /** Bookings that block the agenda that day (cancelled ones never come here). */
+  /**
+   * Bookings that block the agenda that day or the next one, counted from the
+   * midnight of `date` (cancelled ones never come here).
+   */
   occupied: OccupiedBooking[];
 }
 
@@ -54,13 +58,13 @@ export function dayAvailability(
 ): LocatedAvailability {
   const { date, dayOfWeek, location, selection, occupied } = input;
   const { schedule } = location;
-  const daySlots = buildDaySlots(dayOfWeek, schedule);
+  const reachable = buildReachableSlots(dayOfWeek, schedule);
   const interval = schedule.slotIntervalMinutes;
   const required = slotsRequired(selection.totalDuration, interval);
   const offered = new Set(offeredStarts(dayOfWeek, schedule));
   const freeIn = (agendaId: string): string[] =>
     freeStartTimes(
-      daySlots,
+      reachable,
       occupiedSlots(occupied.filter((b) => b.professionalId === agendaId)),
       required,
       interval,
@@ -68,7 +72,7 @@ export function dayAvailability(
 
   return {
     date,
-    closed: daySlots.length === 0,
+    closed: isClosedDay(dayOfWeek, schedule),
     mode: selection.mode,
     location: { id: location.id, name: location.name },
     services: selection.services.map(({ id, name, duration }) => ({

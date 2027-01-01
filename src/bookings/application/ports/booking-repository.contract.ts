@@ -198,6 +198,54 @@ export function describeBookingRepositoryContract(
         await expect(reader.findAll()).resolves.toHaveLength(1);
       });
 
+      describe('past midnight (spec 57)', () => {
+        const night = {
+          time: '23:30',
+          slots: ['23:30', '24:00', '24:30'],
+        };
+        const nextDay = { date: '2030-06-18' };
+
+        it('refuses a booking of the next day in a block already taken', async () => {
+          await store(night);
+          await expect(
+            writer.create(
+              newBooking({ ...nextDay, time: '00:30', slots: ['00:30'] }),
+              nextHash(),
+              taken,
+            ),
+          ).resolves.toEqual({ ok: false, error: taken });
+          await store({ ...nextDay, time: '01:00', slots: ['01:00'] });
+        });
+
+        it('refuses a night that runs into a booking of the next day', async () => {
+          await store({ ...nextDay, time: '00:30', slots: ['00:30'] });
+          await expect(
+            writer.create(newBooking(night), nextHash(), taken),
+          ).resolves.toEqual({ ok: false, error: taken });
+        });
+
+        it('frees both days when it moves or is cancelled', async () => {
+          const { id } = await store(night);
+          const moved = await writer.update(
+            id,
+            { date: DAY, time: '22:30', slots: ['22:30', '23:00', '23:30'] },
+            taken,
+          );
+          expect(moved.ok).toBe(true);
+          const dawn = await store({
+            ...nextDay,
+            time: '00:00',
+            slots: ['00:00'],
+          });
+          await expect(
+            writer.update(id, { date: DAY, ...night }, taken),
+          ).resolves.toEqual({ ok: false, error: taken });
+          await writer.cancelIfConfirmed(dawn.id);
+          const back = await writer.update(id, { date: DAY, ...night }, taken);
+          expect(back.ok).toBe(true);
+        });
+      });
+
       it('lets another professional, another date or non-overlapping slots in', async () => {
         await store();
 
@@ -224,7 +272,7 @@ export function describeBookingRepositoryContract(
 
         const result = await writer.update(
           second.id,
-          { time: '10:30', slots: ['10:30', '11:00'] },
+          { date: DAY, time: '10:30', slots: ['10:30', '11:00'] },
           taken,
         );
 
@@ -332,7 +380,12 @@ export function describeBookingRepositoryContract(
 
         const result = await writer.update(
           created.id,
-          { notes: 'cambiada', time: '11:00', slots: ['11:00', '11:30'] },
+          {
+            notes: 'cambiada',
+            date: DAY,
+            time: '11:00',
+            slots: ['11:00', '11:30'],
+          },
           taken,
         );
 
@@ -422,21 +475,25 @@ export function describeBookingRepositoryContract(
     });
 
     describe('findOccupiedSlots', () => {
-      it('answers the slots of the confirmed bookings of that professional and date', async () => {
+      it('answers the slots of the confirmed bookings of that professional, counted from the midnight of the date', async () => {
         await store({ slots: ['10:00', '10:30'] });
         await store({ time: '12:00', slots: ['12:00'] });
         await store({
           professional: { id: 'beto', name: 'Beto' },
           slots: ['10:00'],
         });
+        await store({ date: '2030-06-16', slots: ['23:30', '24:00'] });
         await store({ date: '2030-06-18', slots: ['10:00'] });
+        await store({ date: '2030-06-19', slots: ['10:00'] });
 
         const found = await reader.findOccupiedSlots(DAY, 'ana');
 
         expect(found.flatMap(({ slots }) => slots).sort()).toEqual([
+          '00:00',
           '10:00',
           '10:30',
           '12:00',
+          '34:00',
         ]);
       });
 

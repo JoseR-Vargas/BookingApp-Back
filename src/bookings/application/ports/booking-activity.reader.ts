@@ -7,7 +7,10 @@ import type { OccupiedBooking } from '../../../availability/domain/availability'
  * to the ports those modules own. A failure of the store throws.
  */
 export interface BookingActivityReader {
-  /** Non-cancelled bookings on `date` of any of the professionals, with their slots. */
+  /**
+   * The blocks the non-cancelled bookings of the professionals take, counted
+   * from the midnight of `date` as `OccupiedSlotsReader` does.
+   */
   findOccupied(
     date: string,
     professionalIds: string[],

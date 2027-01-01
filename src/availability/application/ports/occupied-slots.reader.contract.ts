@@ -69,13 +69,26 @@ export function describeOccupiedSlotsReaderContract(
       ]);
     });
 
-    it('answers only the date asked', async () => {
-      await fixture.seed(booking({ date: OTHER_DAY, slots: ['09:00'] }));
+    it('answers only the date asked and the days around it', async () => {
+      await fixture.seed(booking({ date: '2030-06-15', slots: ['24:00'] }));
+      await fixture.seed(booking({ date: '2030-06-16', slots: ['09:00'] }));
+      await fixture.seed(booking({ date: '2030-06-19', slots: ['09:00'] }));
       await fixture.seed(booking({ slots: ['11:00'] }));
 
       const found = await fixture.reader.findOccupied(DAY, ['ana']);
 
       expect(blocked(found, 'ana')).toEqual(['11:00']);
+    });
+
+    it('counts the blocks of the night before and of the next day (spec 57)', async () => {
+      await fixture.seed(
+        booking({ date: '2030-06-16', slots: ['23:30', '24:00', '24:30'] }),
+      );
+      await fixture.seed(booking({ date: OTHER_DAY, slots: ['01:00'] }));
+
+      const found = await fixture.reader.findOccupied(DAY, ['ana']);
+
+      expect(blocked(found, 'ana')).toEqual(['00:00', '00:30', '25:00']);
     });
 
     it('answers only the professionals asked', async () => {

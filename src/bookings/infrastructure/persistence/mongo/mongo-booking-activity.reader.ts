@@ -6,6 +6,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, trusted } from 'mongoose';
+import {
+  DatedBooking,
+  datesSharingBlocks,
+  slotsFrom,
+} from '../../../../availability/domain/occupancy.rules';
 import { Booking } from './booking.entity';
 import { BookingActivityReader } from '../../../application/ports/booking-activity.reader';
 
@@ -19,21 +24,22 @@ export class MongoBookingActivityReader implements BookingActivityReader {
   async findOccupied(
     date: string,
     professionalIds: string[],
-  ): Promise<{ date: string; professionalId: string; slots: string[] }[]> {
+  ): Promise<{ professionalId: string; slots: string[] }[]> {
     const bookings = await this.model
       .find({
-        date,
+        date: trusted({ $in: datesSharingBlocks(date) }),
         status: trusted({ $ne: 'cancelled' }),
         'professional.id': trusted({ $in: professionalIds }),
       })
       .select('date professional.id slots')
-      .lean<{ date: string; professional: { id: string }; slots: string[] }[]>()
+      .lean<(DatedBooking & { professional: { id: string } })[]>()
       .exec();
-    return bookings.map((booking) => ({
-      date: booking.date,
-      professionalId: booking.professional.id,
-      slots: booking.slots ?? [],
-    }));
+    return bookings
+      .map((booking) => ({
+        professionalId: booking.professional.id,
+        slots: slotsFrom(date, booking),
+      }))
+      .filter(({ slots }) => slots.length > 0);
   }
 
   countUpcomingConfirmedOfProfessional(

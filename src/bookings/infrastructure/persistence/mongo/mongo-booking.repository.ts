@@ -2,6 +2,11 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, trusted } from 'mongoose';
 import { OccupiedBooking } from '../../../../availability/domain/availability';
+import {
+  DatedBooking,
+  datesSharingBlocks,
+  slotsFrom,
+} from '../../../../availability/domain/occupancy.rules';
 import { DomainError } from '../../../../shared/domain/domain-error';
 import { Result, err, ok } from '../../../../shared/domain/result';
 import { ReminderRecord } from '../../../../shared/domain/reminders';
@@ -32,9 +37,9 @@ function validationMessages(error: unknown): string | null {
 }
 
 /**
- * Stores bookings in the `bookings` collection. The unique partial index
- * (professional, date, slot) among confirmed bookings is the last word on a
- * taken block; the adapter reports it as the error the caller prepared.
+ * Stores bookings in the `bookings` collection. The unique partial indexes
+ * among confirmed bookings (professional, date and slot; professional and
+ * real block) are the last word on a taken block; the adapter reports it as the error the caller prepared.
  */
 @Injectable()
 export class MongoBookingRepository
@@ -85,23 +90,24 @@ export class MongoBookingRepository
       .then((records) => records.map(toDomain));
   }
 
-  findOccupiedSlots(
+  async findOccupiedSlots(
     date: string,
     professionalId: string,
     excludeId?: string,
   ): Promise<{ slots: string[] }[]> {
     const filter: Record<string, unknown> = {
-      date,
+      date: trusted({ $in: datesSharingBlocks(date) }),
       'professional.id': professionalId,
       status: trusted({ $ne: CANCELLED }),
     };
     if (excludeId) {
       filter._id = trusted({ $ne: excludeId });
     }
-    return this.model
-      .find(filter, { slots: 1 })
-      .lean<{ slots: string[] }[]>()
+    const found = await this.model
+      .find(filter, { date: 1, slots: 1 })
+      .lean<DatedBooking[]>()
       .exec();
+    return found.map((booking) => ({ slots: slotsFrom(date, booking) }));
   }
 
   async create(
@@ -176,19 +182,20 @@ export class MongoBookingRepository
     const found = await this.model
       .find(
         {
-          date,
+          date: trusted({ $in: datesSharingBlocks(date) }),
           'professional.id': trusted({ $in: professionalIds }),
           status: trusted({ $ne: CANCELLED }),
         },
-        { 'professional.id': 1, slots: 1 },
+        { 'professional.id': 1, date: 1, slots: 1 },
       )
-      .lean<{ professional?: { id: string }; slots: string[] }[]>()
+      .lean<(DatedBooking & { professional?: { id: string } })[]>()
       .exec();
-    return found.flatMap((booking) =>
-      booking.professional
-        ? [{ professionalId: booking.professional.id, slots: booking.slots }]
-        : [],
-    );
+    return found.flatMap((booking) => {
+      const slots = slotsFrom(date, booking);
+      return booking.professional && slots.length > 0
+        ? [{ professionalId: booking.professional.id, slots }]
+        : [];
+    });
   }
 
   countUpcomingConfirmedOfProfessional(
