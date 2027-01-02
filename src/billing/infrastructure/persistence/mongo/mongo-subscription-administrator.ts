@@ -50,6 +50,22 @@ export class MongoSubscriptionAdministrator
     return left;
   }
 
+  /** One conditional write: a payment that arrives meanwhile is never overwritten. */
+  async moveTrialEnd(tenantId: string, endsAt: Date, now: Date): Promise<void> {
+    await unscoped('the manual change of the trial of a business', () =>
+      this.model
+        .updateOne(
+          {
+            tenantId: new Types.ObjectId(tenantId),
+            status: 'trialing',
+            externalPaymentId: null,
+          },
+          { $set: { currentPeriodEnd: endsAt, updatedAt: now } },
+        )
+        .exec(),
+    );
+  }
+
   /**
    * The plan of the business changes and its subscription becomes active
    * again: the owner says, by hand, that this business pays that plan. The

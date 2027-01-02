@@ -222,6 +222,21 @@ export class FakeSubscriptionAdmin implements SubscriptionAdministrator {
     return Promise.resolve(left);
   }
 
+  moveTrialEnd(tenantId: string, endsAt: Date, now: Date): Promise<void> {
+    const row = this.subscriptions.rows.find((r) => r.tenantId === tenantId);
+    if (
+      row?.subscription.status === 'trialing' &&
+      row.subscription.externalPaymentId === null
+    ) {
+      row.subscription = {
+        ...row.subscription,
+        currentPeriodEnd: endsAt,
+        updatedAt: now,
+      };
+    }
+    return Promise.resolve();
+  }
+
   changePlan(
     tenantId: string,
     planId: PlanId,

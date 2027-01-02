@@ -148,6 +148,7 @@ describe('the platform API (spec 25)', () => {
           useValue: new ReactivateBusinessUseCase(
             reader,
             fakes.lifecycle,
+            fakes.admin,
             fakes.tenantCache,
             fakes.audit,
             fakes.clock,
@@ -158,6 +159,7 @@ describe('the platform API (spec 25)', () => {
           useValue: new ExtendTrialUseCase(
             reader,
             fakes.lifecycle,
+            fakes.admin,
             fakes.tenantCache,
             fakes.audit,
             fakes.clock,

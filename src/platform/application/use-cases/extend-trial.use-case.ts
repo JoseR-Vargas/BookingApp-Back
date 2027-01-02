@@ -3,6 +3,10 @@
 // business must be reactivated first.
 
 import { Inject, Injectable } from '@nestjs/common';
+import {
+  SUBSCRIPTION_ADMINISTRATOR,
+  SubscriptionAdministrator,
+} from '../../../billing/application/ports/subscription-administrator.port';
 import { CLOCK, Clock } from '../../../shared/application/clock.port';
 import { Result, err, ok } from '../../../shared/domain/result';
 import { TENANT_CACHE_INVALIDATOR } from '../../../tenancy/application/ports/tenant-cache.port';
@@ -23,6 +27,8 @@ export class ExtendTrialUseCase {
     private readonly reader: PlatformBusinessReader,
     @Inject(TENANT_LIFECYCLE_WRITER)
     private readonly writer: TenantLifecycleWriter,
+    @Inject(SUBSCRIPTION_ADMINISTRATOR)
+    private readonly subscriptions: SubscriptionAdministrator,
     @Inject(TENANT_CACHE_INVALIDATOR)
     private readonly cache: TenantCacheInvalidator,
     @Inject(PLATFORM_AUDIT) private readonly audit: PlatformAudit,
@@ -41,6 +47,8 @@ export class ExtendTrialUseCase {
     if (!allowed.ok) return err(allowed.error);
     const endsAt = addDays(business.trial!.endsAt, allowed.value);
 
+    // The subscription goes first: if the second write fails, the owner can repeat the action.
+    await this.subscriptions.moveTrialEnd(business.id, endsAt, now);
     await this.writer.setTrialEndsAt(business.id, endsAt);
     this.cache.invalidate(business.slug);
     await this.audit.record({

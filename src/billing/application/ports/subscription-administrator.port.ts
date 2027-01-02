@@ -19,6 +19,12 @@ export interface SubscriptionAdministrator {
    * when it has no subscription.
    */
   grantResume(tenantId: string): Promise<number | null>;
+  /**
+   * Moves the end of the free trial of a business: the period of its subscription decides the access
+   * (spec 33). Only a trial with nothing behind it moves; a paid one, or one the gateway will charge,
+   * follows the gateway.
+   */
+  moveTrialEnd(tenantId: string, endsAt: Date, now: Date): Promise<void>;
   /** Applies a manual change of the plan of a business and answers what changed. */
   changePlan(
     tenantId: string,

@@ -3,6 +3,10 @@
 // what lets the owner extend it afterwards.
 
 import { Inject, Injectable } from '@nestjs/common';
+import {
+  SUBSCRIPTION_ADMINISTRATOR,
+  SubscriptionAdministrator,
+} from '../../../billing/application/ports/subscription-administrator.port';
 import { CLOCK, Clock } from '../../../shared/application/clock.port';
 import { Result, err, ok } from '../../../shared/domain/result';
 import { TENANT_CACHE_INVALIDATOR } from '../../../tenancy/application/ports/tenant-cache.port';
@@ -22,6 +26,8 @@ export class ReactivateBusinessUseCase {
     private readonly reader: PlatformBusinessReader,
     @Inject(TENANT_LIFECYCLE_WRITER)
     private readonly writer: TenantLifecycleWriter,
+    @Inject(SUBSCRIPTION_ADMINISTRATOR)
+    private readonly subscriptions: SubscriptionAdministrator,
     @Inject(TENANT_CACHE_INVALIDATOR)
     private readonly cache: TenantCacheInvalidator,
     @Inject(PLATFORM_AUDIT) private readonly audit: PlatformAudit,
@@ -41,11 +47,17 @@ export class ReactivateBusinessUseCase {
     );
     if (!outcome.ok) return err(outcome.error);
 
+    // The status goes last: if a write before it fails, the owner can repeat the action.
+    if (outcome.value.trialEndsAt) {
+      await this.subscriptions.moveTrialEnd(
+        business.id,
+        outcome.value.trialEndsAt,
+        now,
+      );
+      await this.writer.setTrialEndsAt(business.id, outcome.value.trialEndsAt);
+    }
     if (outcome.value.statusChanged) {
       await this.writer.setStatus(business.id, 'active');
-    }
-    if (outcome.value.trialEndsAt) {
-      await this.writer.setTrialEndsAt(business.id, outcome.value.trialEndsAt);
     }
     this.cache.invalidate(business.slug);
     await this.audit.record({

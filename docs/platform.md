@@ -188,8 +188,9 @@ It is refused when the business is the only one that answers:
 ### `POST /api/platform/tenants/:id/reactivate`
 
 The business answers requests again. A trial that had expired starts again
-(it lasts the same 14 days as the trial of the signup), which is what lets the
-owner extend it afterwards.
+(it lasts the same 21 days as the trial of the signup), which is what lets the
+owner extend it afterwards. The `trialing` subscription of the business moves to the
+same date, because its period decides the access (spec 33).
 
 `200 { "business": { ... } }`.
 
@@ -199,7 +200,8 @@ owner extend it afterwards.
 ### `POST /api/platform/tenants/:id/trial`
 
 Body `{ "days": 7 }`: the days are added to `trialEndsAt` and the change is
-recorded in the log of the system.
+recorded in the log of the system. The `trialing` subscription ends on the same date.
+A paid subscription, or a trial the gateway will charge, keeps its own period.
 
 `200 { "business": { ... } }`.
 

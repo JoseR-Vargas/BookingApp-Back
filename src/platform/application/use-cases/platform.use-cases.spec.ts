@@ -56,6 +56,7 @@ describe('the use cases of the owner panel (spec 25)', () => {
       reactivate: new ReactivateBusinessUseCase(
         reader,
         fakes.lifecycle,
+        fakes.admin,
         fakes.tenantCache,
         fakes.audit,
         fakes.clock,
@@ -63,6 +64,7 @@ describe('the use cases of the owner panel (spec 25)', () => {
       extendTrial: new ExtendTrialUseCase(
         reader,
         fakes.lifecycle,
+        fakes.admin,
         fakes.tenantCache,
         fakes.audit,
         fakes.clock,
@@ -334,6 +336,27 @@ describe('the use cases of the owner panel (spec 25)', () => {
       ]);
     });
 
+    it('moves the subscription of the trial too: its period decides the access (spec 33)', async () => {
+      const { fakes, reactivate } = build();
+      fakes.tenants.rows = [aTenant({ trialEndsAt: LAST_WEEK })];
+      fakes.subscriptions.rows = [
+        {
+          tenantId: 'id-sur',
+          subscription: aSubscription('pro', {
+            status: 'trialing',
+            currentPeriodEnd: LAST_WEEK,
+          }),
+        },
+      ];
+
+      const result = await reactivate.execute('id-sur');
+
+      expect(result.ok && result.value.subscriptionStatus).toBe('trialing');
+      expect(fakes.subscriptions.rows[0].subscription.currentPeriodEnd).toEqual(
+        new Date('2026-12-17T10:00:00.000Z'),
+      );
+    });
+
     it('refuses an active business whose trial is still running', async () => {
       const { fakes, reactivate } = build();
       fakes.tenants.rows = [aTenant({ trialEndsAt: IN_TWO_DAYS })];
@@ -364,6 +387,26 @@ describe('the use cases of the owner panel (spec 25)', () => {
         { id: 'id-sur', trialEndsAt: new Date('2026-12-05T10:00:00.000Z') },
       ]);
       expect(fakes.audit.entries[0].action).toBe('extend-trial');
+    });
+
+    it('moves the subscription of the trial too: its period decides the access (spec 33)', async () => {
+      const { fakes, extendTrial } = build();
+      fakes.tenants.rows = [aTenant({ trialEndsAt: IN_TWO_DAYS })];
+      fakes.subscriptions.rows = [
+        {
+          tenantId: 'id-sur',
+          subscription: aSubscription('pro', {
+            status: 'trialing',
+            currentPeriodEnd: IN_TWO_DAYS,
+          }),
+        },
+      ];
+
+      await extendTrial.execute('id-sur', 7);
+
+      expect(fakes.subscriptions.rows[0].subscription.currentPeriodEnd).toEqual(
+        new Date('2026-12-05T10:00:00.000Z'),
+      );
     });
 
     it('refuses a trial that expired', async () => {
