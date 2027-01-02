@@ -11,6 +11,7 @@ const draft = (over: Record<string, unknown> = {}) => ({
   businessName: 'Barbería Sur',
   adminName: 'Ana',
   email: 'Ana.Perez@gmail.com',
+  country: 'UY',
   ...over,
 });
 
@@ -31,6 +32,27 @@ async function invited(over: Record<string, unknown> = {}) {
 }
 
 describe('InviteBusinessUseCase (spec 51)', () => {
+  it('creates a business of any country, whatever the public signup accepts (spec 60)', async () => {
+    const { app } = await invited({ country: 'AR' });
+    expect(app.countries.current).toEqual(['UY']);
+    expect(app.tenants.rows.at(-1)!.country).toBe('AR');
+  });
+
+  it.each([
+    [undefined, 'Elige el país del negocio.'],
+    ['BR', 'El país no está disponible.'],
+  ])(
+    'refuses the country %p without claiming the mailbox (spec 60)',
+    async (country, message) => {
+      const app = buildInvitations();
+      const error = failure(await app.invite.execute(draft({ country })));
+      expect(error.kind).toBe('validation');
+      expect(error.message).toBe(message);
+      expect(app.trialEmails.claimed.size).toBe(0);
+      expect(app.tenants.rows).toHaveLength(1);
+    },
+  );
+
   it('creates the business closed until the invitation is accepted, with its base, its owner, the trial Pro and the mailbox claimed', async () => {
     const { app, outcome } = await invited();
 

@@ -25,6 +25,9 @@ import {
 import { VerifyEmailUseCase } from './application/use-cases/verify-email.use-case';
 import { SIGNUP_CHECKOUT_STARTER } from './application/ports/signup-checkout-starter.port';
 import { BillingSignupCheckoutStarter } from './infrastructure/billing-signup-checkout-starter';
+import { SIGNUP_COUNTRIES } from './application/ports/signup-countries.port';
+import { EnvSignupCountries } from './infrastructure/env-signup-countries';
+import { SignupCountriesController } from './infrastructure/http/signup-countries.controller';
 import { EnvVerificationPolicy } from './infrastructure/env-verification-policy';
 import { ResendVerificationController } from './infrastructure/http/resend-verification.controller';
 import { VerifyEmailController } from './infrastructure/http/verify-email.controller';
@@ -97,6 +100,7 @@ const signupLimit = () => {
   ],
   controllers: [
     SignupController,
+    SignupCountriesController,
     VerifyEmailController,
     ResendVerificationController,
     AcceptInvitationController,
@@ -120,6 +124,10 @@ const signupLimit = () => {
     },
     { provide: VERIFICATION_MAILER, useClass: EmailVerificationMailer },
     { provide: VERIFICATION_POLICY, useClass: EnvVerificationPolicy },
+    {
+      provide: SIGNUP_COUNTRIES,
+      useFactory: () => new EnvSignupCountries(process.env),
+    },
     {
       provide: SIGNUP_CHECKOUT_STARTER,
       useClass: BillingSignupCheckoutStarter,

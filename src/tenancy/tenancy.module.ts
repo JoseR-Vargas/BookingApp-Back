@@ -39,6 +39,7 @@ import { GetStorageStatusUseCase } from './application/use-cases/get-storage-sta
 import { STORAGE_GATE } from '../shared/application/storage-gate.port';
 import { TenancyStorageGate } from './infrastructure/tenancy-storage-gate';
 import { MongoTenantStorageMeter } from './infrastructure/persistence/mongo/mongo-tenant-storage-meter';
+import { GetCountryUseCase } from './application/use-cases/get-country.use-case';
 import { GetEmailStatusUseCase } from './application/use-cases/get-email-status.use-case';
 import { GetTrialStatusUseCase } from './application/use-cases/get-trial-status.use-case';
 import { TenantService } from './application/tenant.service';
@@ -102,6 +103,7 @@ class TenantBootstrap implements OnModuleInit {
     TenantService,
     GetTrialStatusUseCase,
     GetEmailStatusUseCase,
+    GetCountryUseCase,
     GetStorageStatusUseCase,
     TenantMiddleware,
     DefaultTenantScope,
@@ -118,11 +120,13 @@ class TenantBootstrap implements OnModuleInit {
     TENANT_CONTEXT,
     TENANT_ERASER,
     TENANT_LIFECYCLE_WRITER,
+    TENANT_BOOKING_COUNTER,
     TENANT_CACHE_INVALIDATOR,
     TENANT_EMAIL_VERIFIER,
     TenantService,
     GetTrialStatusUseCase,
     GetEmailStatusUseCase,
+    GetCountryUseCase,
     GetStorageStatusUseCase,
     STORAGE_GATE,
     TenantMiddleware,
@@ -163,6 +167,9 @@ export class TenancyModule implements NestModule {
         // The link of the email of confirmation opens before any business is in force (spec 34).
         { path: 'api/signup/verify', method: RequestMethod.GET },
         { path: 'signup/verify', method: RequestMethod.GET },
+        // The countries the signup form offers (spec 60).
+        { path: 'api/signup/countries', method: RequestMethod.GET },
+        { path: 'signup/countries', method: RequestMethod.GET },
         // The daily check of the subscriptions, called by the scheduled job (spec 31).
         { path: 'api/billing/reconcile', method: RequestMethod.GET },
         { path: 'billing/reconcile', method: RequestMethod.GET },

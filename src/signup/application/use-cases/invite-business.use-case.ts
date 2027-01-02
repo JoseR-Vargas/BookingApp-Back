@@ -7,6 +7,7 @@
 // nothing.
 import { Inject, Injectable } from '@nestjs/common';
 import { CLOCK, Clock } from '../../../shared/application/clock.port';
+import { COUNTRIES } from '../../../shared/domain/country';
 import { Result, ok } from '../../../shared/domain/result';
 import {
   TENANT_ERASER,
@@ -15,6 +16,7 @@ import {
 import { TenantService } from '../../../tenancy/application/tenant.service';
 import { DEFAULT_STORAGE_QUOTA_BYTES } from '../../../tenancy/domain/storage.rules';
 import { newTrial } from '../../../tenancy/domain/trial.rules';
+import { chooseSignupCountry } from '../../domain/signup-country.rules';
 import {
   BusinessInviteDraft,
   validateBusinessInvite,
@@ -40,10 +42,15 @@ export class InviteBusinessUseCase {
     private readonly setUp: SetUpInvitedBusinessUseCase,
   ) {}
 
-  async execute(draft: BusinessInviteDraft): Promise<Result<InvitedBusiness>> {
+  async execute(
+    draft: BusinessInviteDraft & { country?: unknown },
+  ): Promise<Result<InvitedBusiness>> {
     const valid = validateBusinessInvite(draft);
     if (!valid.ok) return valid;
     const invite = valid.value;
+    // Every country, whatever the public signup accepts (spec 60).
+    const country = chooseSignupCountry(draft.country, COUNTRIES);
+    if (!country.ok) return country;
 
     const claimed = await this.claim.execute(invite.email, invite.slug);
     if (!claimed.ok) return claimed;
@@ -54,6 +61,7 @@ export class InviteBusinessUseCase {
         this.tenants.create({
           slug: invite.slug,
           name: invite.businessName,
+          country: country.value,
           trial: newTrial(this.clock.now()),
           storageQuotaBytes: DEFAULT_STORAGE_QUOTA_BYTES,
           pendingEmailVerification: true,

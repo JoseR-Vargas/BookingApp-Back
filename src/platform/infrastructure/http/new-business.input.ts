@@ -12,15 +12,17 @@ const newBusinessSchema = signupSchema.pick({
   adminName: true,
   email: true,
   slug: true,
+  country: true,
 });
 
-/** `{ businessName, adminName, email, slug? }`, or a 400. */
+/** `{ businessName, adminName, email, country, slug? }`, or a 400. */
 export function parseNewBusinessInput(body: unknown): NewBusinessDraft {
   const input = parseInput(newBusinessSchema, body ?? {});
   return {
     businessName: input.businessName,
     adminName: input.adminName,
     email: input.email,
+    country: input.country,
     ...(input.slug !== undefined ? { slug: input.slug } : {}),
   };
 }

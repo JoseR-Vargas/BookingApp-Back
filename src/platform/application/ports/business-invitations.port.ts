@@ -11,6 +11,8 @@ export interface NewBusinessDraft {
   adminName: unknown;
   email: unknown;
   slug?: unknown;
+  /** Required by the rules, whatever the public signup accepts (spec 60). */
+  country?: unknown;
 }
 
 /** An invitation that was issued, and whether its email left. */

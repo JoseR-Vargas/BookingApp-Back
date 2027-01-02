@@ -14,6 +14,9 @@ import { SignupDraft } from '../../domain/signup.rules';
 /** The longest id of a plan the person may choose. */
 const MAX_PLAN_ID_LENGTH = 40;
 
+/** Room for an unknown country, which the domain refuses with its own message. */
+const MAX_COUNTRY_LENGTH = 40;
+
 /**
  * `POST /signup` (spec 42): every value is a text within its cap; unknown keys are dropped. A
  * missing field stays a rule of the domain, which answers its own message.
@@ -26,12 +29,13 @@ export const signupSchema = z.object({
   // The slug the person typed is normalized by the domain (spaces, capitals), so it gets room.
   slug: text(MAX_SLUG_LENGTH * 2).optional(),
   planId: text(MAX_PLAN_ID_LENGTH).optional(),
+  country: text(MAX_COUNTRY_LENGTH).optional(),
 });
 
-/** `POST /signup`: `{ businessName, adminName, email, password, slug?, planId? }`, or a 400. */
+/** `POST /signup`: `{ businessName, adminName, email, password, slug?, planId?, country? }`, or a 400. */
 export function parseSignupInput(
   body: unknown,
-): SignupDraft & { planId?: string } {
+): SignupDraft & { planId?: string; country?: string } {
   const input = parseInput(signupSchema, body);
   return {
     businessName: input.businessName,
@@ -40,5 +44,6 @@ export function parseSignupInput(
     password: input.password,
     slug: input.slug,
     planId: input.planId,
+    country: input.country,
   };
 }

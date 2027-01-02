@@ -12,6 +12,7 @@ import { AddBusinessUseCase } from '../../application/use-cases/add-business.use
 import { ResendBusinessInvitationUseCase } from '../../application/use-cases/resend-business-invitation.use-case';
 import { DomainError } from '../../../shared/domain/domain-error';
 import { AllowResumeUseCase } from '../../application/use-cases/allow-resume.use-case';
+import { ChangeCountryUseCase } from '../../application/use-cases/change-country.use-case';
 import { ChangePlanUseCase } from '../../application/use-cases/change-plan.use-case';
 import { DeleteBusinessUseCase } from '../../application/use-cases/delete-business.use-case';
 import { ExtendTrialUseCase } from '../../application/use-cases/extend-trial.use-case';
@@ -121,6 +122,16 @@ describe('the platform API (spec 25)', () => {
             fakes.usage,
             fakes.metricsCache,
             fakes.clock,
+          ),
+        },
+        {
+          provide: ChangeCountryUseCase,
+          useValue: new ChangeCountryUseCase(
+            reader,
+            fakes.bookingCounter,
+            fakes.lifecycle,
+            fakes.tenantCache,
+            fakes.audit,
           ),
         },
         {
@@ -274,6 +285,7 @@ describe('the platform API (spec 25)', () => {
             id: 'id-sur',
             slug: 'sur',
             name: 'Barbería Sur',
+            country: 'UY',
             status: 'active',
             plan: { id: 'pro', name: 'Pro' },
             subscriptionStatus: 'active',
@@ -286,6 +298,7 @@ describe('the platform API (spec 25)', () => {
             id: 'id-norte',
             slug: 'norte',
             name: 'Norte',
+            country: 'UY',
             status: 'active',
             plan: null,
             subscriptionStatus: null,
@@ -371,6 +384,7 @@ describe('the platform API (spec 25)', () => {
       adminName: 'Ana',
       email: 'ana@empresa.com',
       slug: 'nuevo',
+      country: 'AR',
     };
 
     it('answers 401 without the session of the owner nor the platform key, and creates nothing', async () => {
@@ -395,6 +409,7 @@ describe('the platform API (spec 25)', () => {
           id: 'id-nuevo',
           slug: 'nuevo',
           name: 'Nuevo',
+          country: 'AR',
           status: 'active',
           plan: null,
           subscriptionStatus: null,
@@ -452,6 +467,37 @@ describe('the platform API (spec 25)', () => {
         fields: ['email'],
       });
       expect(fakes.invitations.invited).toEqual([]);
+    });
+  });
+
+  describe('PATCH /api/platform/tenants/:id/country (spec 60)', () => {
+    const patch = () => http().patch('/api/platform/tenants/id-sur/country');
+
+    it('answers the business with its new country', async () => {
+      fakes.tenants.rows = [aTenant()];
+      const res = await asOwner(patch()).send({ country: 'AR' });
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        business: { id: 'id-sur', country: 'AR' },
+      });
+    });
+
+    it('answers 409 when it has bookings and 400 for an unknown country or no body', async () => {
+      fakes.tenants.rows = [aTenant()];
+      fakes.bookingCounter.counts.set('id-sur', 1);
+      expect((await asOwner(patch()).send({ country: 'AR' })).status).toBe(409);
+      expect((await asOwner(patch()).send({ country: 'BR' })).status).toBe(400);
+      expect((await asOwner(patch())).status).toBe(400);
+      expect(fakes.tenants.rows[0].country).toBe('UY');
+    });
+
+    it('answers 401 without the owner, even with the session of an admin', async () => {
+      fakes.tenants.rows = [aTenant()];
+      const res = await patch()
+        .set('Cookie', 'admin_session=any')
+        .send({ country: 'AR' });
+      expect(res.status).toBe(401);
+      expect(fakes.tenants.rows[0].country).toBe('UY');
     });
   });
 

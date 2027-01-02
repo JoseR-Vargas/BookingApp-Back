@@ -51,3 +51,10 @@ export class InvalidTenantName extends DomainError {
     super('validation', message);
   }
 }
+
+/** The platform does not accept businesses of the country (spec 60). */
+export class CountryNotAvailable extends DomainError {
+  constructor() {
+    super('validation', 'El país no está disponible.');
+  }
+}

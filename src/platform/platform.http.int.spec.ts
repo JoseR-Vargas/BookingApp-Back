@@ -421,4 +421,64 @@ describe('the owner panel (integration)', () => {
       );
     }, 60000);
   });
+
+  describe('the country of a business (spec 60)', () => {
+    const change = (id: string, country: unknown) =>
+      http()
+        .patch(`/api/platform/tenants/${id}/country`)
+        .set(OWNER)
+        .send({ country });
+    const stored = (id: string) =>
+      connection.collection('tenants').findOne({ _id: new Types.ObjectId(id) });
+
+    it('changes it while the business has no booking, and a cancelled one is enough to refuse it', async () => {
+      const made = await app
+        .get(TenantService)
+        .create({ slug: 'cambia-pais', name: 'Cambia' });
+      if (!made.ok) throw new Error(made.error.message);
+      const { id } = made.value;
+      // A business stored before the spec has no country: it is of Uruguay.
+      await connection
+        .collection('tenants')
+        .updateOne(
+          { _id: new Types.ObjectId(id) },
+          { $unset: { country: '' } },
+        );
+      const before = await http()
+        .get('/api/branding')
+        .set('X-Tenant', 'cambia-pais')
+        .expect(200);
+      expect(before.body).toMatchObject({ country: 'UY', currency: 'UYU' });
+
+      const changed = await change(id, 'AR').expect(200);
+      expect(changed.body).toMatchObject({
+        business: { id, country: 'AR' },
+      });
+      expect((await stored(id))!.country).toBe('AR');
+      const branding = await http()
+        .get('/api/branding')
+        .set('X-Tenant', 'cambia-pais')
+        .expect(200);
+      expect(branding.body).toMatchObject({ country: 'AR', currency: 'ARS' });
+
+      await connection.collection('bookings').insertOne({
+        tenantId: new Types.ObjectId(id),
+        status: 'cancelled',
+        date: '2026-11-26',
+      });
+      const refused = await change(id, 'UY').expect(409);
+      expect((refused.body as { message: string }).message).toBe(
+        'No se puede cambiar el país: el negocio ya tiene reservas.',
+      );
+      expect((await stored(id))!.country).toBe('AR');
+    });
+
+    it('needs the owner of the system', async () => {
+      await http()
+        .patch(`/api/platform/tenants/${sur}/country`)
+        .set(BEARER)
+        .send({ country: 'AR' })
+        .expect(401);
+    });
+  });
 });

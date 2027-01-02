@@ -48,6 +48,32 @@ describe('SignUpBusinessUseCase', () => {
     expect(app.erased).toEqual([]);
   });
 
+  it('creates the business in the country the owner chose (spec 60)', async () => {
+    const app = build();
+    app.countries.current = ['UY', 'AR'];
+    const result = await app.useCase.execute(command({ country: 'AR' }));
+    expect(result.ok).toBe(true);
+    expect(app.tenants.rows.at(-1)).toMatchObject({
+      slug: 'barberia-sur',
+      country: 'AR',
+    });
+  });
+
+  it.each([
+    ['a country that is not enabled', ['UY'], 'AR'],
+    ['no country when there are several', ['UY', 'AR'], undefined],
+  ] as const)(
+    'refuses %s without claiming the mailbox (spec 60)',
+    async (_name, enabled, country) => {
+      const app = build();
+      app.countries.current = [...enabled];
+      const result = await app.useCase.execute(command({ country }));
+      expect(result.ok).toBe(false);
+      expect(app.trialEmails.claimed.size).toBe(0);
+      expect(app.tenants.rows).toHaveLength(1);
+    },
+  );
+
   it('seeds, creates the owner, opens the session and welcomes inside the new business', async () => {
     const app = build();
 
@@ -215,6 +241,7 @@ describe('SignUpBusinessUseCase', () => {
         app.trialEmails,
         app.issue,
         app.checkouts,
+        app.countries,
       );
 
       await expect(failing.execute(command())).rejects.toThrow('seed failed');

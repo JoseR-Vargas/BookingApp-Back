@@ -59,6 +59,12 @@ describe('TenantService.create', () => {
     expect(tenants.rows[0]).toMatchObject({ trialEndsAt, bookingQuota: 20 });
   });
 
+  it('stores the country it is given, and Uruguay by default', async () => {
+    await service.create({ slug: 'porteno', name: 'Porteño', country: 'AR' });
+    await service.create({ slug: 'oriental', name: 'Oriental' });
+    expect(tenants.rows.map((t) => t.country)).toEqual(['AR', 'UY']);
+  });
+
   it('rejects an invalid slug', async () => {
     const result = await service.create({ slug: 'a', name: 'X' });
     expect(result.ok).toBe(false);

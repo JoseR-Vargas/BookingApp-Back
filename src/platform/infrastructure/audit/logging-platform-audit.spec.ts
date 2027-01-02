@@ -30,6 +30,20 @@ describe('LoggingPlatformAudit (spec 25)', () => {
     expect(message).toContain('pro');
   });
 
+  it('records a change of country with the old one and the new one (spec 60)', async () => {
+    await audit.record({
+      businessId: 'abc',
+      action: 'change-country',
+      from: 'UY',
+      to: 'AR',
+      detail: null,
+    });
+
+    expect(log).toHaveBeenCalledWith(
+      'Cambio de país del negocio abc: de UY a AR.',
+    );
+  });
+
   it('records a suspension, a reactivation and an extension of a trial', async () => {
     await audit.record({
       businessId: 'abc',

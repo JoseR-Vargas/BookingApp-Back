@@ -20,6 +20,7 @@ import { TenantService } from '../tenancy/application/tenant.service';
 import { NewTenant, Tenant } from '../tenancy/domain/tenant';
 import { SignupCheckoutStarter } from './application/ports/signup-checkout-starter.port';
 import { SignupTrialMode } from './application/ports/verification-policy.port';
+import { Country } from '../shared/domain/country';
 import { TrialPlanStarter } from './application/ports/trial-plan-starter.port';
 import {
   EmailVerification,
@@ -64,6 +65,7 @@ export class Tenants implements TenantReader, TenantWriter {
       id: 'default',
       slug: 'principal',
       name: 'Principal',
+      country: 'UY',
       status: 'active',
       isDefault: true,
       createdAt: NOW,
@@ -206,6 +208,10 @@ export function buildSignup() {
     current: 'email',
     mode: () => policy.current,
   };
+  const countries: { current: Country[]; enabled: () => Country[] } = {
+    current: ['UY'],
+    enabled: () => countries.current,
+  };
   const issue = new IssueEmailVerificationUseCase(
     verifications,
     verificationMails,
@@ -238,6 +244,7 @@ export function buildSignup() {
     trialEmails,
     issue,
     checkouts,
+    countries,
   );
   return {
     tenants,
@@ -253,6 +260,7 @@ export function buildSignup() {
     verifications,
     verificationMails,
     policy,
+    countries,
     checkouts,
     issue,
     context,

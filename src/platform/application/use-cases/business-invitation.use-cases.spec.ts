@@ -28,6 +28,7 @@ const draft = {
   adminName: 'Ana',
   email: 'ana@empresa.com',
   slug: 'nuevo',
+  country: 'AR',
 };
 
 describe('AddBusinessUseCase (spec 51)', () => {
@@ -43,6 +44,7 @@ describe('AddBusinessUseCase (spec 51)', () => {
       id: 'id-nuevo',
       slug: 'nuevo',
       name: 'Nuevo',
+      country: 'AR',
     });
     expect(result.value.invitation).toEqual({
       pending: true,

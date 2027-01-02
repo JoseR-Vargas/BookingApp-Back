@@ -3,6 +3,9 @@
  * same use cases and tokens as `branding.module.ts` with no database.
  */
 import { Provider } from '@nestjs/common';
+import { Country, DEFAULT_COUNTRY } from '../../../shared/domain/country';
+import { ok } from '../../../shared/domain/result';
+import { GetCountryUseCase } from '../../../tenancy/application/use-cases/get-country.use-case';
 import { BRANDING_READER } from '../../application/ports/branding.reader';
 import { BRANDING_WRITER } from '../../application/ports/branding.writer';
 import { CLOCK } from '../../application/ports/clock.port';
@@ -26,11 +29,16 @@ export const BRANDING_CONTROLLERS = [
 /** Binds every branding port to the in-memory adapter (the swap proof). */
 export function inMemoryBrandingProviders(
   repository: InMemoryBrandingRepository,
+  country: () => Country = () => DEFAULT_COUNTRY,
 ): Provider[] {
   return [
     { provide: BRANDING_READER, useValue: repository },
     { provide: BRANDING_WRITER, useValue: repository },
     { provide: CLOCK, useClass: SystemClock },
+    {
+      provide: GetCountryUseCase,
+      useValue: { execute: () => Promise.resolve(ok(country())) },
+    },
     GetBrandingUseCase,
     GetLogoUseCase,
     SaveBrandingUseCase,

@@ -16,6 +16,7 @@ const tenant = (slug: string, patch: Partial<Tenant> = {}): Tenant => ({
   id: `id-${slug}`,
   slug,
   name: slug,
+  country: 'UY',
   status: 'active',
   isDefault: false,
   createdAt: new Date('2026-01-01T00:00:00Z'),

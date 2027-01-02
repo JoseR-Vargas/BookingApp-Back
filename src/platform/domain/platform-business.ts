@@ -3,6 +3,7 @@
 // puts the pieces together.
 
 import { PlanId, planById } from '../../billing/domain/plans';
+import { Country } from '../../shared/domain/country';
 import { SubscriptionStatus } from '../../billing/domain/subscription';
 import { daysLeft } from './period.rules';
 import {
@@ -43,6 +44,7 @@ export interface PlatformBusiness {
   isDefault: boolean;
   /** The name the business shows. */
   name: string;
+  country: Country;
   /** Whether the business answers requests. */
   status: 'active' | 'suspended';
   /** The plan it pays; null when it has no subscription. */
@@ -79,6 +81,7 @@ export interface BusinessSignals {
   id: string;
   slug: string;
   name: string;
+  country: Country;
   /** Whether it is the business that answers when the request names none. */
   isDefault: boolean;
   status: 'active' | 'suspended';
@@ -109,6 +112,7 @@ export function toPlatformBusiness(
     slug: signals.slug,
     isDefault: signals.isDefault,
     name: signals.name,
+    country: signals.country,
     status: signals.status,
     plan: signals.planId
       ? { id: signals.planId, name: planById(signals.planId).name }

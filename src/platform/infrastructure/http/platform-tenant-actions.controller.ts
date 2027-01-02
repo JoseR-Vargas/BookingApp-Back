@@ -1,5 +1,5 @@
 // The actions of the owner of the system on a business (spec 25): suspend it,
-// reactivate it, extend its trial or change its plan by hand. Every action
+// reactivate it, extend its trial or change its plan or country by hand. Every action
 // leaves a trace in the log of the system.
 
 import {
@@ -8,11 +8,13 @@ import {
   Delete,
   HttpCode,
   Param,
+  Patch,
   Post,
   UseGuards,
 } from '@nestjs/common';
 import { respond } from '../../../shared/infrastructure/http/respond';
 import { AllowResumeUseCase } from '../../application/use-cases/allow-resume.use-case';
+import { ChangeCountryUseCase } from '../../application/use-cases/change-country.use-case';
 import { ChangePlanUseCase } from '../../application/use-cases/change-plan.use-case';
 import { DeleteBusinessUseCase } from '../../application/use-cases/delete-business.use-case';
 import { ExtendTrialUseCase } from '../../application/use-cases/extend-trial.use-case';
@@ -35,6 +37,7 @@ export class PlatformTenantActionsController {
     private readonly reactivate: ReactivateBusinessUseCase,
     private readonly extendTrial: ExtendTrialUseCase,
     private readonly changePlan: ChangePlanUseCase,
+    private readonly changeCountry: ChangeCountryUseCase,
     private readonly allowResume: AllowResumeUseCase,
     private readonly deleteBusiness: DeleteBusinessUseCase,
     private readonly resendInvitation: ResendBusinessInvitationUseCase,
@@ -111,6 +114,19 @@ export class PlatformTenantActionsController {
     return {
       business: toBusinessJson(
         respond(await this.changePlan.execute(id, body?.planId)),
+      ),
+    };
+  }
+
+  /** Corrects the country of a business without bookings (spec 60). */
+  @Patch(':id/country')
+  async changeCountryOfBusiness(
+    @Param('id') id: string,
+    @Body() body: { country?: unknown } | undefined,
+  ): Promise<{ business: PlatformBusinessJson }> {
+    return {
+      business: toBusinessJson(
+        respond(await this.changeCountry.execute(id, body?.country)),
       ),
     };
   }

@@ -116,3 +116,13 @@ export class BusinessAlreadyOnPlan extends DomainError {
     );
   }
 }
+
+/** The stored amounts would be read in another currency (spec 60). */
+export class CountryLockedByBookings extends DomainError {
+  constructor() {
+    super(
+      'conflict',
+      'No se puede cambiar el país: el negocio ya tiene reservas.',
+    );
+  }
+}

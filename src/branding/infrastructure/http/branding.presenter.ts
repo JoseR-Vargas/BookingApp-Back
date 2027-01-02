@@ -1,3 +1,4 @@
+import { Country, Currency } from '../../../shared/domain/country';
 import { BrandColors, Branding, HomeTexts } from '../../domain/branding';
 
 export const LOGO_PATH = '/api/branding/logo';
@@ -10,6 +11,12 @@ export interface PublicBranding {
   /** Only the texts the admin wrote (spec 53). */
   homeTexts: HomeTexts;
 }
+
+/** `GET /api/branding`: the branding and where the business charges (spec 60). */
+export type PublicBusiness = PublicBranding & {
+  country: Country;
+  currency: Currency;
+};
 
 /** Domain branding -> API answer. `?v=` changes with every new logo, so caches never serve a stale one. */
 export function toPublicBranding(branding: Branding): PublicBranding {

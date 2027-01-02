@@ -89,6 +89,21 @@ describe('Business signup (integration)', () => {
     await app.close();
   });
 
+  it('answers the enabled countries with no business in force, and creates in Uruguay by default (spec 60)', async () => {
+    const res = await http()
+      .get('/api/signup/countries')
+      .set('X-Tenant', 'does-not-exist')
+      .expect(200);
+    expect(res.body).toEqual({ countries: ['UY'] });
+
+    const created = await signUp({
+      businessName: 'Oriental',
+      email: 'oriental@example.com',
+    });
+    const record = await tenants().findOne({ slug: created.slug });
+    expect(record!.country).toBe('UY');
+  });
+
   it('creates the business with no header, with its base, its owner and its session', async () => {
     const created = await signUp();
 
