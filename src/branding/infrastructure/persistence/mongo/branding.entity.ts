@@ -1,6 +1,11 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Types } from 'mongoose';
-import { BrandColors, BrandLogo, HomeTexts } from '../../../domain/branding';
+import {
+  BrandColors,
+  BrandLogo,
+  HeroImageFile,
+  HomeTexts,
+} from '../../../domain/branding';
 import { tenantScopePlugin } from '../../../../shared/infrastructure/mongo/tenant-scope.plugin';
 
 /** Key of the single document that holds the business branding. */
@@ -26,6 +31,10 @@ export class BrandingRecord {
   /** Only the texts the admin wrote; documents saved before spec 53 have none. */
   @Prop({ type: Object, required: false })
   homeTexts?: HomeTexts;
+
+  /** Documents saved before spec 61 have none. */
+  @Prop({ type: Object, required: false })
+  heroImage?: HeroImageFile | null;
 
   /** The business this document belongs to (spec 18). */
   @Prop({ type: Types.ObjectId, required: false, index: true })

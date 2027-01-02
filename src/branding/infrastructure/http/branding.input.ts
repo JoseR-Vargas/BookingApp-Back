@@ -1,13 +1,15 @@
 import { z } from 'zod';
+import { SaveHeroImageCommand } from '../../application/use-cases/save-hero-image.use-case';
 import { SaveLogoCommand } from '../../application/use-cases/save-logo.use-case';
 import { BrandingDraft } from '../../domain/branding.rules';
 import { HOME_CARD_COUNT, HomeTextsDraft } from '../../domain/home-texts.rules';
 import {
   BRANDING_MESSAGES,
   InvalidBrandingError,
+  InvalidHeroImageError,
   InvalidLogoError,
 } from '../../domain/branding.errors';
-import { MAX_LOGO_BYTES } from '../../domain/branding.rules';
+import { MAX_IMAGE_BYTES } from '../../domain/image.rules';
 
 /**
  * Input DTOs of the admin branding endpoints (the project does not use
@@ -19,8 +21,8 @@ import { MAX_LOGO_BYTES } from '../../domain/branding.rules';
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Upper bound of the base64 length of a MAX_LOGO_BYTES file. */
-const MAX_BASE64_LENGTH = Math.ceil(MAX_LOGO_BYTES / 3) * 4;
+/** Upper bound of the base64 length of a MAX_IMAGE_BYTES file. */
+const MAX_BASE64_LENGTH = Math.ceil(MAX_IMAGE_BYTES / 3) * 4;
 
 const DATA_URL =
   /^data:([^;,]+);base64,((?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?)$/;
@@ -63,22 +65,36 @@ export function parseHomeTextsInput(body: unknown): HomeTextsDraft {
 }
 
 /**
- * Body of `PUT /admin/branding/logo`: `{ dataUrl: 'data:image/png;base64,...' }`.
- * Decodes the data URL (an oversized payload is refused before decoding);
- * whether the type and bytes are an acceptable logo is a domain rule.
+ * Decodes `data:<type>;base64,...`, or answers null when it is not one or is
+ * oversized (refused before decoding). Whether the type and bytes are an
+ * acceptable image is a domain rule.
  */
-export function parseLogoInput(body: unknown): SaveLogoCommand {
-  const dataUrl = isObject(body) ? body.dataUrl : undefined;
-  if (typeof dataUrl !== 'string') {
-    throw new InvalidLogoError();
-  }
+function decodeDataUrl(
+  dataUrl: unknown,
+): { mimeType: string; data: Buffer } | null {
+  if (typeof dataUrl !== 'string') return null;
   const base64Start = dataUrl.indexOf(',') + 1;
   if (base64Start === 0 || dataUrl.length - base64Start > MAX_BASE64_LENGTH) {
-    throw new InvalidLogoError();
+    return null;
   }
   const match = DATA_URL.exec(dataUrl);
-  if (!match || match[2] === '') {
-    throw new InvalidLogoError();
-  }
+  if (!match || match[2] === '') return null;
   return { mimeType: match[1], data: Buffer.from(match[2], 'base64') };
+}
+
+/** Body of `PUT /admin/branding/logo`: `{ dataUrl: 'data:image/png;base64,...' }`. */
+export function parseLogoInput(body: unknown): SaveLogoCommand {
+  const image = decodeDataUrl(isObject(body) ? body.dataUrl : undefined);
+  if (!image) throw new InvalidLogoError();
+  return image;
+}
+
+/** Body of `PUT /admin/branding/hero-image`: `{ dataUrl?, focus, intensity }`. */
+export function parseHeroImageInput(body: unknown): SaveHeroImageCommand {
+  const { dataUrl, focus, intensity } = isObject(body) ? body : {};
+  const settings = { focus, intensity };
+  if (dataUrl === undefined) return { settings };
+  const file = decodeDataUrl(dataUrl);
+  if (!file) throw new InvalidHeroImageError();
+  return { settings, file };
 }

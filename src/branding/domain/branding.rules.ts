@@ -1,21 +1,16 @@
-import {
-  BrandColors,
-  BrandingContent,
-  DEFAULT_COLORS,
-  LogoMimeType,
-} from './branding';
+import { BrandColors, BrandingContent, DEFAULT_COLORS } from './branding';
 import {
   BRANDING_MESSAGES,
   ColorField,
   InvalidBrandingError,
   InvalidLogoError,
 } from './branding.errors';
+import { AcceptedImage, acceptedImage } from './image.rules';
 import { Err, Result, err, ok } from '../../shared/domain/result';
 
 /** Pure branding rules: no framework, no I/O, no clock. */
 
 export const MAX_BUSINESS_NAME_LENGTH = 60;
-export const MAX_LOGO_BYTES = 200 * 1024;
 export const MIN_TEXT_CONTRAST = 4.5;
 export const MIN_ACCENT_CONTRAST = 3;
 /**
@@ -144,45 +139,16 @@ export function validateBranding(
   return ok({ businessName: businessName.value, colors: colors.value });
 }
 
-const LOGO_SIGNATURES: Record<LogoMimeType, (data: Buffer) => boolean> = {
-  'image/png': (data) =>
-    startsWith(data, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-  'image/jpeg': (data) => startsWith(data, [0xff, 0xd8, 0xff]),
-  'image/webp': (data) =>
-    startsWith(data, ascii('RIFF')) && startsWith(data, ascii('WEBP'), 8),
-};
-
-function startsWith(data: Buffer, bytes: number[], offset = 0): boolean {
-  return (
-    data.length >= offset + bytes.length &&
-    bytes.every((byte, i) => data[offset + i] === byte)
-  );
-}
-
-function ascii(text: string): number[] {
-  return [...Buffer.from(text, 'ascii')];
-}
-
-const isLogoMimeType = (value: string): value is LogoMimeType =>
-  Object.keys(LOGO_SIGNATURES).includes(value);
-
 /**
- * Only PNG, JPEG and WebP up to MAX_LOGO_BYTES; the file content decides the
+ * Only PNG, JPEG and WebP up to MAX_IMAGE_BYTES; the file content decides the
  * type (magic bytes), and SVG is never accepted.
  */
 export function validateLogo(
   mimeType: string,
   data: Buffer,
-): Result<{ mimeType: LogoMimeType; data: Buffer }, InvalidLogoError> {
-  if (
-    !isLogoMimeType(mimeType) ||
-    data.length === 0 ||
-    data.length > MAX_LOGO_BYTES ||
-    !LOGO_SIGNATURES[mimeType](data)
-  ) {
-    return err(new InvalidLogoError());
-  }
-  return ok({ mimeType, data });
+): Result<AcceptedImage, InvalidLogoError> {
+  const image = acceptedImage(mimeType, data);
+  return image ? ok(image) : err(new InvalidLogoError());
 }
 
 /**

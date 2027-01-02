@@ -6,10 +6,13 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { BRANDING_READER } from './application/ports/branding.reader';
 import { BRANDING_WRITER } from './application/ports/branding.writer';
 import { CLOCK } from './application/ports/clock.port';
+import { DeleteHeroImageUseCase } from './application/use-cases/delete-hero-image.use-case';
 import { DeleteLogoUseCase } from './application/use-cases/delete-logo.use-case';
 import { GetBrandingUseCase } from './application/use-cases/get-branding.use-case';
+import { GetHeroImageUseCase } from './application/use-cases/get-hero-image.use-case';
 import { GetLogoUseCase } from './application/use-cases/get-logo.use-case';
 import { SaveBrandingUseCase } from './application/use-cases/save-branding.use-case';
+import { SaveHeroImageUseCase } from './application/use-cases/save-hero-image.use-case';
 import { SaveHomeTextsUseCase } from './application/use-cases/save-home-texts.use-case';
 import { SaveLogoUseCase } from './application/use-cases/save-logo.use-case';
 import { BrandingAdminController } from './infrastructure/http/branding-admin.controller';
@@ -50,6 +53,9 @@ import { SystemClock } from './infrastructure/system.clock';
     SaveHomeTextsUseCase,
     SaveLogoUseCase,
     DeleteLogoUseCase,
+    GetHeroImageUseCase,
+    SaveHeroImageUseCase,
+    DeleteHeroImageUseCase,
   ],
 })
 export class BrandingModule {}

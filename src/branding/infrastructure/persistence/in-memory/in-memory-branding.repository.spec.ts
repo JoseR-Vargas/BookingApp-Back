@@ -13,6 +13,7 @@ describeBrandingRepositoryContract('in-memory', () => {
         colors: completeColors(doc.colors),
         logo: null,
         homeTexts: {},
+        heroImage: null,
       });
       return Promise.resolve();
     },

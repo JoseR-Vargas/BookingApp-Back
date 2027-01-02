@@ -1,4 +1,4 @@
-export type LogoMimeType = 'image/png' | 'image/jpeg' | 'image/webp';
+export type ImageMimeType = 'image/png' | 'image/jpeg' | 'image/webp';
 
 export interface BrandColors {
   /** '#rrggbb', lowercase. */
@@ -10,9 +10,31 @@ export interface BrandColors {
 }
 
 export interface BrandLogo {
-  mimeType: LogoMimeType;
+  mimeType: ImageMimeType;
   data: Buffer;
   updatedAt: Date;
+}
+
+/** How much of the hero photo shows through; only the front knows the opacities. */
+export const HERO_INTENSITIES = ['soft', 'medium', 'strong'] as const;
+export type HeroIntensity = (typeof HERO_INTENSITIES)[number];
+
+export interface HeroImageSettings {
+  /** The point of the photo that always shows: integers, 0 to 100 % of each side. */
+  focus: { x: number; y: number };
+  intensity: HeroIntensity;
+}
+
+/** The photo behind the header of the home (spec 61), without its bytes. */
+export interface HeroImage extends HeroImageSettings {
+  /** Changes only with a new file. */
+  updatedAt: Date;
+}
+
+/** The hero photo with its bytes, read only to serve it. */
+export interface HeroImageFile extends HeroImage {
+  mimeType: ImageMimeType;
+  data: Buffer;
 }
 
 export interface HomeCardText {
@@ -44,6 +66,7 @@ export interface Branding {
   colors: BrandColors;
   logo: BrandLogo | null;
   homeTexts: HomeTexts;
+  heroImage: HeroImage | null;
 }
 
 /** Name and colors, the part of the branding that is saved together. */
@@ -63,4 +86,5 @@ export const defaultBranding = (): Branding => ({
   colors: { ...DEFAULT_COLORS },
   logo: null,
   homeTexts: {},
+  heroImage: null,
 });

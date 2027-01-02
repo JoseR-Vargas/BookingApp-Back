@@ -79,6 +79,7 @@ describe('Branding HTTP contract (swap proof: in-memory adapter bound)', () => {
         colors: DEFAULT_COLORS,
         logoUrl: null,
         homeTexts: {},
+        heroImage: null,
         country: 'UY',
         currency: 'UYU',
       });
@@ -189,12 +190,112 @@ describe('Branding HTTP contract (swap proof: in-memory adapter bound)', () => {
     });
   });
 
+  describe('hero photo (SPEC 61)', () => {
+    const PATH = '/api/admin/branding/hero-image';
+    const SETTINGS = { focus: { x: 20, y: 80 }, intensity: 'medium' };
+    const photo = (bytes = image(PNG)) => ({
+      dataUrl: dataUrl('image/png', bytes),
+      ...SETTINGS,
+    });
+    const put = (body: object) => server().put(PATH).set(auth).send(body);
+
+    it('saves the photo, publishes it and serves its bytes without a session', async () => {
+      const bytes = image(PNG, 128);
+      const saved = await put(photo(bytes)).expect(200);
+      const hero = bodyOf(saved).heroImage!;
+      expect(hero).toEqual({
+        url: expect.stringMatching(
+          /^\/api\/branding\/hero-image\?v=\d+$/,
+        ) as string,
+        ...SETTINGS,
+      });
+      const read = await server().get('/api/branding').expect(200);
+      expect(bodyOf(read).heroImage).toEqual(hero);
+
+      const file = await server().get(hero.url).buffer(true).expect(200);
+      expect(file.headers['content-type']).toBe('image/png');
+      expect(file.headers['cache-control']).toMatch(/^public\b/);
+      expect(file.headers['x-content-type-options']).toBe('nosniff');
+      expect(Buffer.compare(file.body as Buffer, bytes)).toBe(0);
+    });
+
+    it('changes the settings alone and keeps the URL', async () => {
+      const first = bodyOf(await put(photo()).expect(200)).heroImage!;
+      const settings = { focus: { x: 0, y: 0 }, intensity: 'strong' };
+      const res = await put(settings).expect(200);
+      expect(bodyOf(res).heroImage).toEqual({ url: first.url, ...settings });
+    });
+
+    it('answers 400 to the settings of a missing photo', async () => {
+      const res = await put(SETTINGS).expect(400);
+      expect(bodyOf(res).message).toBe('Primero carga una foto de fondo.');
+      expect(model.docs).toHaveLength(0);
+    });
+
+    it.each([
+      [
+        'a fake type',
+        { ...SETTINGS, dataUrl: dataUrl('image/jpeg', image(PNG)) },
+      ],
+      [
+        'an SVG',
+        {
+          ...SETTINGS,
+          dataUrl: dataUrl('image/svg+xml', Buffer.from('<svg/>')),
+        },
+      ],
+      ['a null file', { ...SETTINGS, dataUrl: null }],
+      ['a text', { ...SETTINGS, dataUrl: 'hola' }],
+    ])('answers 400 to %s and keeps the saved photo', async (_case, body) => {
+      const before = bodyOf(await put(photo()).expect(200)).heroImage;
+      const res = await put(body).expect(400);
+      expect(bodyOf(res).message).toBe(
+        'La foto de fondo debe ser PNG, JPG o WebP de hasta 200 KB.',
+      );
+      const read = await server().get('/api/branding').expect(200);
+      expect(bodyOf(read).heroImage).toEqual(before);
+    });
+
+    it.each([
+      [{ ...photo(), intensity: 'full' }],
+      [{ ...photo(), focus: { x: 101, y: 0 } }],
+      [{ dataUrl: photo().dataUrl }],
+      [[]],
+    ])('answers 400 to wrong settings (case %#)', async (body) => {
+      const res = await put(body).expect(400);
+      expect(bodyOf(res).message).toBe(
+        'El ajuste de la foto de fondo no es válido.',
+      );
+      expect(model.docs).toHaveLength(0);
+    });
+
+    it('DELETE removes it, and the file answers 404', async () => {
+      await server().get('/api/branding/hero-image').expect(404);
+      await put(photo()).expect(200);
+      const res = await server().delete(PATH).set(auth).expect(200);
+      expect(bodyOf(res).heroImage).toBeNull();
+      await server().get('/api/branding/hero-image').expect(404);
+    });
+
+    it.each(['staff', 'viewer'] as const)(
+      'answers 403 to the role %s',
+      async (role) => {
+        const Cookie = await adminSessionCookie(app, undefined, { role });
+        await server().put(PATH).set({ Cookie }).send(photo()).expect(403);
+        await server().delete(PATH).set({ Cookie }).expect(403);
+        expect(model.docs).toHaveLength(0);
+      },
+    );
+  });
+
   describe('admin', () => {
     const routes: ['put' | 'delete', string][] = [
       ['put', '/api/admin/branding'],
       ['put', '/api/admin/branding/logo'],
       ['put', '/api/admin/branding/home-texts'],
       ['delete', '/api/admin/branding/logo'],
+      ['put', '/api/admin/branding/hero-image'],
+      ['delete', '/api/admin/branding/hero-image'],
     ];
 
     it.each(routes)(
@@ -228,6 +329,7 @@ describe('Branding HTTP contract (swap proof: in-memory adapter bound)', () => {
         colors: COLORS,
         logoUrl: null,
         homeTexts: {},
+        heroImage: null,
       });
 
       const withSecondary = await server()
@@ -362,6 +464,7 @@ describe('Branding HTTP contract (swap proof: in-memory adapter bound)', () => {
         colors: COLORS,
         logoUrl: null,
         homeTexts: {},
+        heroImage: null,
       });
       await server().get('/api/branding/logo').expect(404);
     });

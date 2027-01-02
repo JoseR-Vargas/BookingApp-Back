@@ -34,6 +34,10 @@ export const BRANDING_MESSAGES = {
     `"${label}" puede tener hasta ${max} caracteres.`,
   homeTextControlCharacter: (label: string) =>
     `"${label}" tiene caracteres no permitidos.`,
+  invalidHeroImage:
+    'La foto de fondo debe ser PNG, JPG o WebP de hasta 200 KB.',
+  invalidHeroSettings: 'El ajuste de la foto de fondo no es válido.',
+  missingHeroImage: 'Primero carga una foto de fondo.',
   invalidLogo: 'El logo debe ser PNG, JPG o WebP de hasta 200 KB.',
 } as const;
 
@@ -55,5 +59,19 @@ export class InvalidLogoError extends DomainError {
 export class LogoNotFoundError extends DomainError {
   constructor() {
     super('not-found', 'Logo not found');
+  }
+}
+
+/** The hero photo or its settings are not accepted. */
+export class InvalidHeroImageError extends DomainError {
+  constructor(message: string = BRANDING_MESSAGES.invalidHeroImage) {
+    super('validation', message);
+  }
+}
+
+/** There is no hero photo to serve. */
+export class HeroImageNotFoundError extends DomainError {
+  constructor() {
+    super('not-found', 'Hero image not found');
   }
 }

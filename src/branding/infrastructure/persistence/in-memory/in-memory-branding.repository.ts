@@ -4,6 +4,8 @@ import {
   BrandLogo,
   Branding,
   BrandingContent,
+  HeroImageFile,
+  HeroImageSettings,
   HomeTexts,
   defaultBranding,
 } from '../../../domain/branding';
@@ -20,6 +22,13 @@ const copy = (branding: Branding): Branding => ({
       }
     : null,
   homeTexts: copyHomeTexts(branding.homeTexts),
+  heroImage: branding.heroImage
+    ? {
+        focus: { ...branding.heroImage.focus },
+        intensity: branding.heroImage.intensity,
+        updatedAt: new Date(branding.heroImage.updatedAt),
+      }
+    : null,
 });
 
 /**
@@ -30,6 +39,8 @@ export class InMemoryBrandingRepository
   implements BrandingReader, BrandingWriter
 {
   private stored: Branding | null = null;
+  /** The file of `stored.heroImage`, which the branding never carries. */
+  private heroFile: Pick<HeroImageFile, 'mimeType' | 'data'> | null = null;
 
   /** The stored brandings (none or one), for assertions on what was kept. */
   get docs(): readonly Branding[] {
@@ -43,6 +54,19 @@ export class InMemoryBrandingRepository
 
   find(): Promise<Branding | null> {
     return Promise.resolve(this.stored ? copy(this.stored) : null);
+  }
+
+  findHeroImage(): Promise<HeroImageFile | null> {
+    const image = this.stored && copy(this.stored).heroImage;
+    return Promise.resolve(
+      image && this.heroFile
+        ? {
+            ...image,
+            mimeType: this.heroFile.mimeType,
+            data: Buffer.from(this.heroFile.data),
+          }
+        : null,
+    );
   }
 
   saveBranding(content: BrandingContent): Promise<Branding> {
@@ -68,6 +92,38 @@ export class InMemoryBrandingRepository
   saveHomeTexts(homeTexts: HomeTexts): Promise<Branding> {
     return Promise.resolve(
       this.update((current) => ({ ...current, homeTexts })),
+    );
+  }
+
+  saveHeroImage(heroImage: HeroImageFile): Promise<Branding> {
+    this.heroFile = {
+      mimeType: heroImage.mimeType,
+      data: Buffer.from(heroImage.data),
+    };
+    return Promise.resolve(
+      this.update((current) => ({ ...current, heroImage })),
+    );
+  }
+
+  saveHeroSettings({
+    focus,
+    intensity,
+  }: HeroImageSettings): Promise<Branding | null> {
+    const image = this.stored?.heroImage;
+    return Promise.resolve(
+      image
+        ? this.update((current) => ({
+            ...current,
+            heroImage: { ...image, focus, intensity },
+          }))
+        : null,
+    );
+  }
+
+  deleteHeroImage(): Promise<Branding> {
+    this.heroFile = null;
+    return Promise.resolve(
+      this.update((current) => ({ ...current, heroImage: null })),
     );
   }
 

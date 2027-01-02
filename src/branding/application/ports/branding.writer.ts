@@ -2,6 +2,8 @@ import {
   BrandLogo,
   Branding,
   BrandingContent,
+  HeroImageFile,
+  HeroImageSettings,
   HomeTexts,
 } from '../../domain/branding';
 
@@ -19,6 +21,15 @@ export interface BrandingWriter {
   deleteLogo(): Promise<Branding>;
   /** Replaces all the home texts; the rest is kept. */
   saveHomeTexts(homeTexts: HomeTexts): Promise<Branding>;
+  /** Replaces the hero photo and its settings; the rest is kept. */
+  saveHeroImage(image: HeroImageFile): Promise<Branding>;
+  /**
+   * Replaces the settings of the saved hero photo; its file and date are kept.
+   * The exception to the rule above: without a photo it saves nothing and answers null.
+   */
+  saveHeroSettings(settings: HeroImageSettings): Promise<Branding | null>;
+  /** Removes the hero photo; the rest is kept. */
+  deleteHeroImage(): Promise<Branding>;
 }
 
 export const BRANDING_WRITER = Symbol('BRANDING_WRITER');
