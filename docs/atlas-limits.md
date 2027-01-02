@@ -54,8 +54,9 @@ address, not the proxy's.
 A business created by the signup gets `storageQuotaBytes` = 50 MB; the default
 business, `tenant:create` and older businesses have `null` (no cap). The size is
 the sum of `$bsonSize` of the business's documents in the scoped collections
-(photos and logos are what weigh). **Indexes are not counted** (Mongo reports them
-per collection, not per business) and the bot collections are not scoped.
+(photos, logos and hero photos are what weigh; each is capped at 200 KB, and a
+business has one hero photo, whose bytes are not read with the branding). **Indexes are
+not counted** (Mongo reports them per collection, not per business) and the bot collections are not scoped.
 It is measured on demand when the panel reads `GET /api/admin/session` and reused
 for 10 minutes (kept in `storageUsedBytes` / `storageMeasuredAt` of the `tenants`
 record): no cron, one aggregation per scoped collection per business per 10 min.

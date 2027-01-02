@@ -1,7 +1,13 @@
 import { Country, Currency } from '../../../shared/domain/country';
-import { BrandColors, Branding, HomeTexts } from '../../domain/branding';
+import {
+  BrandColors,
+  Branding,
+  HeroImageSettings,
+  HomeTexts,
+} from '../../domain/branding';
 
 export const LOGO_PATH = '/api/branding/logo';
+export const HERO_IMAGE_PATH = '/api/branding/hero-image';
 
 /** Public view of the branding; the logo is only referenced by URL. */
 export interface PublicBranding {
@@ -10,6 +16,8 @@ export interface PublicBranding {
   logoUrl: string | null;
   /** Only the texts the admin wrote (spec 53). */
   homeTexts: HomeTexts;
+  /** The photo behind the header, or null (spec 61). */
+  heroImage: (HeroImageSettings & { url: string }) | null;
 }
 
 /** `GET /api/branding`: the branding and where the business charges (spec 60). */
@@ -27,5 +35,12 @@ export function toPublicBranding(branding: Branding): PublicBranding {
       ? `${LOGO_PATH}?v=${branding.logo.updatedAt.getTime()}`
       : null,
     homeTexts: branding.homeTexts,
+    heroImage: branding.heroImage
+      ? {
+          url: `${HERO_IMAGE_PATH}?v=${branding.heroImage.updatedAt.getTime()}`,
+          focus: branding.heroImage.focus,
+          intensity: branding.heroImage.intensity,
+        }
+      : null,
   };
 }

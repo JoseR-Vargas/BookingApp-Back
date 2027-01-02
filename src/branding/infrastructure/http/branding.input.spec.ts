@@ -3,7 +3,7 @@ import {
   InvalidLogoError,
 } from '../../domain/branding.errors';
 import { BRANDING_MESSAGES } from '../../domain/branding.errors';
-import { MAX_LOGO_BYTES } from '../../domain/branding.rules';
+import { MAX_IMAGE_BYTES } from '../../domain/image.rules';
 import { parseBrandingInput, parseLogoInput } from './branding.input';
 
 const LOGO = 'El logo debe ser PNG, JPG o WebP de hasta 200 KB.';
@@ -72,13 +72,13 @@ describe('parseLogoInput (data URL of the logo)', () => {
   it('accepts a 200 KB file and refuses an oversized payload before decoding', () => {
     expect(
       parseLogoInput({
-        dataUrl: dataUrl('image/png', image(PNG, MAX_LOGO_BYTES)),
+        dataUrl: dataUrl('image/png', image(PNG, MAX_IMAGE_BYTES)),
       }).data.length,
-    ).toBe(MAX_LOGO_BYTES);
+    ).toBe(MAX_IMAGE_BYTES);
     rejects(
       () =>
         parseLogoInput({
-          dataUrl: dataUrl('image/png', image(PNG, MAX_LOGO_BYTES + 3000)),
+          dataUrl: dataUrl('image/png', image(PNG, MAX_IMAGE_BYTES + 3000)),
         }),
       LOGO,
       InvalidLogoError,

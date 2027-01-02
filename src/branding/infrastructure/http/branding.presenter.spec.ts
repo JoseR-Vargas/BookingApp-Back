@@ -8,6 +8,23 @@ describe('toPublicBranding', () => {
       colors: DEFAULT_COLORS,
       logoUrl: null,
       homeTexts: {},
+      heroImage: null,
+    });
+  });
+
+  it('versions the hero photo URL with its timestamp, next to its settings', () => {
+    const view = toPublicBranding({
+      ...defaultBranding(),
+      heroImage: {
+        focus: { x: 10, y: 90 },
+        intensity: 'soft',
+        updatedAt: new Date(1_700_000_000_123),
+      },
+    });
+    expect(view.heroImage).toEqual({
+      url: '/api/branding/hero-image?v=1700000000123',
+      focus: { x: 10, y: 90 },
+      intensity: 'soft',
     });
   });
 

@@ -1,12 +1,12 @@
 import { DEFAULT_COLORS } from './branding';
 import { BRANDING_MESSAGES, InvalidBrandingError } from './branding.errors';
 import {
-  MAX_LOGO_BYTES,
   completeColors,
   contrastRatio,
   validateBranding,
   validateLogo,
 } from './branding.rules';
+import { MAX_IMAGE_BYTES } from './image.rules';
 import { InvalidLogoError } from './branding.errors';
 import { Result } from '../../shared/domain/result';
 
@@ -286,12 +286,12 @@ describe('validateLogo', () => {
   });
 
   it('accepts exactly 200 KB and rejects one byte more', () => {
-    expect(MAX_LOGO_BYTES).toBe(200 * 1024);
+    expect(MAX_IMAGE_BYTES).toBe(200 * 1024);
     expect(
-      valueOf(validateLogo('image/png', image(PNG, MAX_LOGO_BYTES))).data
+      valueOf(validateLogo('image/png', image(PNG, MAX_IMAGE_BYTES))).data
         .length,
-    ).toBe(MAX_LOGO_BYTES);
-    reject('image/png', image(PNG, MAX_LOGO_BYTES + 1));
+    ).toBe(MAX_IMAGE_BYTES);
+    reject('image/png', image(PNG, MAX_IMAGE_BYTES + 1));
   });
 
   it('rejects an SVG, by type and disguised as a PNG', () => {

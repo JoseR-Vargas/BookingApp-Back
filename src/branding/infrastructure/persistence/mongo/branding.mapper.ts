@@ -1,5 +1,5 @@
 import { toBuffer } from '../../../../shared/infrastructure/mongo/to-buffer';
-import { BrandLogo, Branding } from '../../../domain/branding';
+import { BrandLogo, Branding, HeroImageFile } from '../../../domain/branding';
 import { completeColors } from '../../../domain/branding.rules';
 import { BrandingRecord } from './branding.entity';
 
@@ -16,6 +16,24 @@ export function toBranding(record: Partial<BrandingRecord>): Branding {
         }
       : null,
     homeTexts: record.homeTexts ?? {},
+    heroImage: record.heroImage
+      ? {
+          focus: record.heroImage.focus,
+          intensity: record.heroImage.intensity,
+          updatedAt: new Date(record.heroImage.updatedAt),
+        }
+      : null,
+  };
+}
+
+/** Stored hero photo, read with its bytes -> domain model. */
+export function toHeroImageFile(stored: HeroImageFile): HeroImageFile {
+  return {
+    mimeType: stored.mimeType,
+    data: toBuffer(stored.data),
+    focus: stored.focus,
+    intensity: stored.intensity,
+    updatedAt: new Date(stored.updatedAt),
   };
 }
 

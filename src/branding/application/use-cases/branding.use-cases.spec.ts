@@ -77,6 +77,7 @@ describe('GetBranding', () => {
       colors: { ...DEFAULT_COLORS },
       logo: null,
       homeTexts: {},
+      heroImage: null,
     });
     await expectErr(getLogo.execute(), LogoNotFoundError, 'Logo not found');
     expect(repo.docs).toHaveLength(0);
@@ -90,6 +91,7 @@ describe('GetBranding', () => {
       colors: COLORS,
       logo: null,
       homeTexts: {},
+      heroImage: null,
     });
   });
 });
@@ -108,6 +110,7 @@ describe('SaveBranding', () => {
       colors: COLORS,
       logo: null,
       homeTexts: {},
+      heroImage: null,
     });
 
     await save.execute({ businessName: null, colors: DEFAULT_COLORS });
@@ -117,6 +120,7 @@ describe('SaveBranding', () => {
       colors: DEFAULT_COLORS,
       logo: null,
       homeTexts: {},
+      heroImage: null,
     });
   });
 
@@ -247,6 +251,7 @@ describe('DeleteLogo', () => {
       colors: COLORS,
       logo: null,
       homeTexts: {},
+      heroImage: null,
     });
     expect(repo.docs[0].logo).toBeNull();
     await expectErr(getLogo.execute(), LogoNotFoundError, 'Logo not found');
@@ -259,6 +264,7 @@ describe('DeleteLogo', () => {
       colors: DEFAULT_COLORS,
       logo: null,
       homeTexts: {},
+      heroImage: null,
     });
   });
 });

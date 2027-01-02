@@ -1,4 +1,4 @@
-import { BrandLogo, Branding } from '../../domain/branding';
+import { BrandLogo, Branding, HeroImageFile } from '../../domain/branding';
 import { DEFAULT_COLORS } from '../../domain/branding';
 import { BrandingReader } from './branding.reader';
 import { BrandingWriter } from './branding.writer';
@@ -36,6 +36,21 @@ const logo = (updatedAt = new Date(1_700_000_000_123)): BrandLogo => ({
   data: PNG_BYTES,
   updatedAt,
 });
+
+const heroImage = (updatedAt = new Date(1_700_000_000_456)): HeroImageFile => ({
+  mimeType: 'image/png',
+  data: PNG_BYTES,
+  focus: { x: 20, y: 80 },
+  intensity: 'medium',
+  updatedAt,
+});
+
+/** What the branding says of the photo: everything but the file. */
+const HERO = {
+  focus: { x: 20, y: 80 },
+  intensity: 'medium',
+  updatedAt: new Date(1_700_000_000_456),
+};
 
 const expectLogo = (actual: BrandLogo | null, expected: BrandLogo) => {
   expect(actual?.mimeType).toBe(expected.mimeType);
@@ -76,6 +91,7 @@ export function describeBrandingRepositoryContract(
         colors: COLORS,
         logo: null,
         homeTexts: {},
+        heroImage: null,
       });
       await expect(repo.reader.find()).resolves.toEqual(saved);
     });
@@ -91,6 +107,7 @@ export function describeBrandingRepositoryContract(
         colors: DEFAULT_COLORS,
         logo: null,
         homeTexts,
+        heroImage: null,
       });
 
       await repo.writer.saveBranding({ businessName: 'Norte', colors: COLORS });
@@ -115,6 +132,7 @@ export function describeBrandingRepositoryContract(
         colors: { ...COLORS, button: null },
         logo: null,
         homeTexts: {},
+        heroImage: null,
       });
     });
 
@@ -132,6 +150,7 @@ export function describeBrandingRepositoryContract(
         colors: DEFAULT_COLORS,
         logo: null,
         homeTexts: {},
+        heroImage: null,
       });
     });
 
@@ -184,6 +203,7 @@ export function describeBrandingRepositoryContract(
         colors: COLORS,
         logo: null,
         homeTexts: {},
+        heroImage: null,
       });
       await expect(repo.reader.find()).resolves.toMatchObject({ logo: null });
     });
@@ -194,8 +214,75 @@ export function describeBrandingRepositoryContract(
         colors: DEFAULT_COLORS,
         logo: null,
         homeTexts: {},
+        heroImage: null,
       });
       await expect(repo.countDocuments()).resolves.toBe(1);
+    });
+
+    it('saves the hero photo, and the branding never carries its bytes', async () => {
+      await expect(repo.reader.findHeroImage()).resolves.toBeNull();
+      const saved = await repo.writer.saveHeroImage(heroImage());
+      expect(saved).toEqual({
+        businessName: null,
+        colors: DEFAULT_COLORS,
+        logo: null,
+        homeTexts: {},
+        heroImage: HERO,
+      });
+      await expect(repo.reader.find()).resolves.toEqual(saved);
+
+      const file = await repo.reader.findHeroImage();
+      expect(file).toMatchObject({ ...HERO, mimeType: 'image/png' });
+      expect(Buffer.isBuffer(file?.data)).toBe(true);
+      expect(Buffer.compare(file!.data, PNG_BYTES)).toBe(0);
+      await expect(repo.countDocuments()).resolves.toBe(1);
+    });
+
+    it('the other saves keep the hero photo and do not answer its bytes', async () => {
+      await repo.writer.saveHeroImage(heroImage());
+      const answers = [
+        await repo.writer.saveBranding({ businessName: 'A', colors: COLORS }),
+        await repo.writer.saveHomeTexts({ heroTitle: 'B' }),
+        await repo.writer.saveLogo(logo()),
+        await repo.writer.deleteLogo(),
+      ];
+      for (const answer of answers) expect(answer.heroImage).toEqual(HERO);
+      const file = await repo.reader.findHeroImage();
+      expect(Buffer.compare(file!.data, PNG_BYTES)).toBe(0);
+    });
+
+    it('changes the settings of the hero photo and keeps its file and date', async () => {
+      await repo.writer.saveHeroImage(heroImage());
+      const settings = {
+        focus: { x: 0, y: 100 },
+        intensity: 'strong' as const,
+      };
+      const saved = await repo.writer.saveHeroSettings(settings);
+      expect(saved?.heroImage).toEqual({ ...HERO, ...settings });
+      const file = await repo.reader.findHeroImage();
+      expect(file).toMatchObject({ ...HERO, ...settings });
+      expect(Buffer.compare(file!.data, PNG_BYTES)).toBe(0);
+    });
+
+    it('answers null to the settings of a missing hero photo, and saves nothing', async () => {
+      const settings = { focus: { x: 1, y: 2 }, intensity: 'soft' as const };
+      await expect(repo.writer.saveHeroSettings(settings)).resolves.toBeNull();
+      await expect(repo.countDocuments()).resolves.toBe(0);
+
+      await repo.writer.saveHeroImage(heroImage());
+      await repo.writer.deleteHeroImage();
+      await expect(repo.writer.saveHeroSettings(settings)).resolves.toBeNull();
+      await expect(repo.reader.findHeroImage()).resolves.toBeNull();
+    });
+
+    it('deletes the hero photo and keeps the rest', async () => {
+      await repo.writer.saveBranding({ businessName: 'A', colors: COLORS });
+      await repo.writer.saveLogo(logo());
+      await repo.writer.saveHeroImage(heroImage());
+      const saved = await repo.writer.deleteHeroImage();
+      expect(saved).toMatchObject({ businessName: 'A', heroImage: null });
+      expectLogo(saved.logo, logo());
+      await expect(repo.reader.findHeroImage()).resolves.toBeNull();
     });
 
     it('reads a document saved before the button color existed: buttons follow the accent', async () => {
@@ -218,6 +305,7 @@ export function describeBrandingRepositoryContract(
       });
       expect(found?.colors).not.toHaveProperty('accentSecondary');
       expect(found?.homeTexts).toEqual({});
+      expect(found?.heroImage).toBeNull();
     });
   });
 }

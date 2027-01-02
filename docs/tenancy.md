@@ -97,11 +97,11 @@ mongorestore --uri "$MONGO_URI" --drop ~/Backups/booking-YYYY-MM-DD/<db>
 5. Integration tests run inside a business (`int-tenant-scope.setup.ts`); raw
    seeds must carry `TEST_TENANT_ID`.
 
-## The files of a business (photos and logo)
+## The files of a business (photos, logo and hero photo)
 
-An `<img>` tag cannot send the `X-Tenant` header, so the photo of a professional and the logo of a
-business other than the default one would be asked to the default business and answer `404`. The
-files therefore name their business in the URL: `/api/catalog/professionals/<id>/photo?v=7&tenant=sur`.
+An `<img>` tag cannot send the `X-Tenant` header, so the photo of a professional, the logo and the
+hero photo (`/api/branding/hero-image`) of a business other than the default one would be asked to the
+default business and answer `404`. The files therefore name their business in the URL: `/api/catalog/professionals/<id>/photo?v=7&tenant=sur`.
 
 - `TenantMiddleware` takes the business from the **header** first, and from the **`tenant` query**
   only on a read (`GET` and `HEAD`). A request that changes data never takes its business from the
