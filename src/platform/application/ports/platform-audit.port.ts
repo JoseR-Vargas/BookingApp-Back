@@ -1,6 +1,6 @@
 // ===== PUERTO: BITÁCORA DEL DUEÑO =====
 // What the owner of the system did by hand: a suspension, a reactivation, an
-// extension of a trial or a change of plan. It leaves a trace in the log of
+// extension of a trial, a change of plan or of country. It leaves a trace in the log of
 // the system (spec 25).
 
 /** The manual actions of the owner. */
@@ -9,6 +9,7 @@ export type PlatformAction =
   | 'reactivate'
   | 'extend-trial'
   | 'change-plan'
+  | 'change-country'
   | 'allow-resume'
   | 'delete'
   | 'add-business'
@@ -20,9 +21,9 @@ export interface PlatformAuditEntry {
   businessId: string;
   /** What the owner did. */
   action: PlatformAction;
-  /** The plan before the change; null when there was none. */
+  /** The value before the change (plan, state or country); null when there was none. */
   from: string | null;
-  /** The plan after the change; null when there is none. */
+  /** The value after the change; null when there is none. */
   to: string | null;
   /** Extra detail for the log (the days added, the new deadline). */
   detail: string | null;

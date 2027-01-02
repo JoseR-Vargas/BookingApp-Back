@@ -10,6 +10,7 @@ const tenant = (slug: string, over: Partial<Tenant> = {}): Tenant => ({
   id: `id-${slug}`,
   slug,
   name: slug,
+  country: 'UY',
   status: 'active',
   isDefault: false,
   createdAt: new Date('2026-03-24T10:00:00Z'),

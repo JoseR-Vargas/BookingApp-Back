@@ -15,9 +15,12 @@ suspended default business does not affect it).
   "adminName": "Ana",
   "email": "ana@example.com",
   "password": "a-long-password",
-  "slug": "barberia-sur"
+  "slug": "barberia-sur",
+  "country": "UY"
 }
 ```
+
+`country` (`UY` or `AR`) may be left out while only one country is enabled (see below).
 
 `slug` is optional: without it (or empty) it is derived from the name
 (`Barbería Sur` -> `barberia-sur`: lowercase, no accents, single dashes, up to 40
@@ -34,6 +37,26 @@ asks for one.
 Rules and messages are the ones of the tenancy (slug) and of the admin accounts
 (email, name, password, spec 20): `TenantService.create` and the existing
 `CreateAdminUserUseCase` / `LoginAdminUseCase` are reused, not copied.
+
+## The country of the business (`SIGNUP_COUNTRIES`, spec 60)
+
+Every business has a country, and the country fixes its currency (`src/shared/domain/country.ts`):
+`UY` charges in `UYU` and `AR` in `ARS`. A business stored before the spec 60 has no country and reads
+as `UY`. `GET /api/branding` answers `country` and `currency`.
+
+`SIGNUP_COUNTRIES` lists the countries the public signup accepts, separated by commas. Only `UY` when it
+is not set; an unknown value stops the application at startup and the error names the variable. Do not
+add `AR` before the plans can be charged in `ARS`.
+
+`GET /api/signup/countries` is public, belongs to no business and answers `{ "countries": ["UY"] }`. The
+form asks for the country only when there is more than one.
+
+`POST /api/signup` answers `400`, creates nothing and does not claim the trial of the mailbox when:
+
+- the country is unknown or not enabled: `El país no está disponible.`
+- several are enabled and the body names none: `Elige el país del negocio.`
+
+Only the owner of the system changes the country afterwards (see `docs/platform.md`).
 
 ## What the business is born with
 

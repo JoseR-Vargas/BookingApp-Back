@@ -1,6 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { ObjectId } from 'mongoose';
 import { TenantStatus } from '../../../domain/tenant';
+import { COUNTRIES, Country } from '../../../../shared/domain/country';
 import {
   DEFAULT_REMINDER_HOURS_BEFORE,
   DEFAULT_REMINDER_TEMPLATE,
@@ -40,6 +41,10 @@ export class TenantRecord {
   /** The name the business shows. */
   @Prop({ type: String, required: true })
   name: string;
+
+  /** Where the business works (spec 60). Absent = created before it: Uruguay. */
+  @Prop({ type: String, enum: COUNTRIES })
+  country?: Country;
 
   /** A suspended business does not answer requests. */
   @Prop({ type: String, enum: ['active', 'suspended'], default: 'active' })

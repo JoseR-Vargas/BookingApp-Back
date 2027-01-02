@@ -61,6 +61,12 @@ describe('POST /api/signup (in-memory adapters)', () => {
       .post('/api/signup')
       .send(payload as object);
 
+  it('creates the business in the country of the body (spec 60)', async () => {
+    signup.countries.current = ['UY', 'AR'];
+    await post(body({ country: 'AR' })).expect(201);
+    expect(signup.tenants.rows.at(-1)!.country).toBe('AR');
+  });
+
   it('answers 201 with the business, the owner and the session cookie of the new business, no X-Tenant needed', async () => {
     const res = await post();
 
@@ -126,6 +132,12 @@ describe('POST /api/signup (in-memory adapters)', () => {
       { password: 'corta' },
       400,
       'La contraseña debe tener al menos 10 caracteres.',
+    ],
+    [
+      'a country that is not enabled',
+      { country: 'AR' },
+      400,
+      'El país no está disponible.',
     ],
     [
       'a missing business name',

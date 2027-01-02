@@ -47,6 +47,7 @@ export class PlatformBusinessReader {
           slug: tenant.slug,
           isDefault: tenant.isDefault,
           name: tenant.name,
+          country: tenant.country,
           status: tenant.status,
           trialEndsAt: tenant.trialEndsAt,
           planId: subscription?.planId ?? null,

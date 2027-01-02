@@ -5,6 +5,7 @@ import { BRANDING_READER } from '../../application/ports/branding.reader';
 import { BRANDING_WRITER } from '../../application/ports/branding.writer';
 import * as request from 'supertest';
 import { DEFAULT_COLORS } from '../../domain/branding';
+import { Country } from '../../../shared/domain/country';
 import { DomainErrorFilter } from '../../../shared/infrastructure/http/domain-error.filter';
 import { InMemoryBrandingRepository } from '../persistence/in-memory/in-memory-branding.repository';
 import {
@@ -45,16 +46,18 @@ describe('Branding HTTP contract (swap proof: in-memory adapter bound)', () => {
   const auth: { Cookie?: string } = {};
   let app: INestApplication;
   let model: InMemoryBrandingRepository;
+  let country: Country;
 
   const server = () => request(app.getHttpServer() as Server);
 
   beforeEach(async () => {
     model = new InMemoryBrandingRepository();
+    country = 'UY';
     const moduleRef = await Test.createTestingModule({
       controllers: BRANDING_CONTROLLERS,
       providers: [
         ...adminAuthTestProviders(),
-        ...inMemoryBrandingProviders(model),
+        ...inMemoryBrandingProviders(model, () => country),
       ],
     }).compile();
     app = moduleRef.createNestApplication();
@@ -76,7 +79,15 @@ describe('Branding HTTP contract (swap proof: in-memory adapter bound)', () => {
         colors: DEFAULT_COLORS,
         logoUrl: null,
         homeTexts: {},
+        country: 'UY',
+        currency: 'UYU',
       });
+    });
+
+    it('GET /api/branding answers the currency of the country of the business (spec 60)', async () => {
+      country = 'AR';
+      const res = await server().get('/api/branding').expect(200);
+      expect(res.body).toMatchObject({ country: 'AR', currency: 'ARS' });
     });
 
     it('GET /api/branding/logo answers 404 without a logo', async () => {
@@ -233,7 +244,11 @@ describe('Branding HTTP contract (swap proof: in-memory adapter bound)', () => {
       });
 
       const read = await server().get('/api/branding').expect(200);
-      expect(read.body).toEqual(withSecondary.body);
+      expect(read.body).toEqual({
+        ...bodyOf(withSecondary),
+        country: 'UY',
+        currency: 'UYU',
+      });
     });
 
     it('a blank business name is saved as null', async () => {

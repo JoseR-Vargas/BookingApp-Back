@@ -2,6 +2,7 @@
 // The business a document belongs to. The domain of the other modules never
 // knows it (spec 18): only the adapters of the persistence ask for it.
 
+import { Country } from '../../shared/domain/country';
 import { ReminderSettings } from '../../shared/domain/reminders';
 
 /** Whether the business answers requests. */
@@ -15,6 +16,8 @@ export interface Tenant {
   slug: string;
   /** The name the business shows. */
   name: string;
+  /** Where the business works; it decides its currency (spec 60). */
+  country: Country;
   /** Whether the business answers requests. */
   status: TenantStatus;
   /** Whether the business is the one used when the request names none. */
@@ -49,6 +52,7 @@ export interface Tenant {
 export interface NewTenant {
   slug: string;
   name: string;
+  country: Country;
   status: TenantStatus;
   isDefault: boolean;
   createdAt: Date;

@@ -42,7 +42,10 @@ describe('The owner adds a business and invites its admin (integration, spec 51)
       .remembered.clear();
 
   const addBusiness = (body: Record<string, unknown>) =>
-    http().post('/api/platform/tenants').set(OWNER).send(body);
+    http()
+      .post('/api/platform/tenants')
+      .set(OWNER)
+      .send({ country: 'UY', ...body });
   const invitationsTo = (slug: string) =>
     mails.filter(
       (mail) =>

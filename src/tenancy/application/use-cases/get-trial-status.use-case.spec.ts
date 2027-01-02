@@ -26,6 +26,7 @@ const tenant = (over: Partial<Tenant>): Tenant => ({
   id: 'abc',
   slug: 'sur',
   name: 'Sur',
+  country: 'UY',
   status: 'active',
   isDefault: false,
   createdAt: NOW,

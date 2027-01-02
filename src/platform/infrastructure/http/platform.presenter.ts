@@ -6,6 +6,7 @@ import {
   PlatformBusinessDetail,
   PlatformInvitation,
 } from '../../domain/platform-business';
+import { Country } from '../../../shared/domain/country';
 import { PlatformMetrics } from '../../domain/platform-metrics';
 
 /** A business of the installation, as the API answers it. */
@@ -13,6 +14,7 @@ export interface PlatformBusinessJson {
   id: string;
   slug: string;
   name: string;
+  country: Country;
   status: 'active' | 'suspended';
   plan: { id: string; name: string } | null;
   subscriptionStatus: string | null;
@@ -50,6 +52,7 @@ export function toBusinessJson(
     id: business.id,
     slug: business.slug,
     name: business.name,
+    country: business.country,
     status: business.status,
     plan: business.plan ? { ...business.plan } : null,
     subscriptionStatus: business.subscriptionStatus,

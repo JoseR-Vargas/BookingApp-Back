@@ -5,6 +5,7 @@
 
 import { Inject, Injectable } from '@nestjs/common';
 import { CLOCK, Clock } from '../../shared/application/clock.port';
+import { Country, DEFAULT_COUNTRY } from '../../shared/domain/country';
 import { Result, err, ok } from '../../shared/domain/result';
 import { Tenant } from '../domain/tenant';
 import { Trial } from '../domain/trial.rules';
@@ -61,6 +62,8 @@ export class TenantService {
   async create(input: {
     slug: string;
     name: string;
+    /** Uruguay when it is absent (spec 60). */
+    country?: Country;
     trial?: Trial;
     /** The cap of data in bytes (spec 22); without it the business has no cap. */
     storageQuotaBytes?: number;
@@ -94,6 +97,7 @@ export class TenantService {
     const saved = await this.writer.insert({
       slug,
       name,
+      country: input.country ?? DEFAULT_COUNTRY,
       status: 'active',
       isDefault: false,
       createdAt: this.clock.now(),

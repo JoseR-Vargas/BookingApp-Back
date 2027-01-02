@@ -5,6 +5,8 @@
  */
 import { Clock } from '../shared/application/clock.port';
 import { Tenant } from '../tenancy/domain/tenant';
+import { Country } from '../shared/domain/country';
+import { TenantBookingCounter } from '../tenancy/application/ports/tenant-booking-counter.port';
 import { TenantDirectory } from '../tenancy/application/ports/tenant-directory.port';
 import { TenantLifecycleWriter } from '../tenancy/application/ports/tenant-lifecycle.port';
 import { TenantCacheInvalidator } from '../tenancy/application/ports/tenant-cache.port';
@@ -46,6 +48,7 @@ export function aTenant(overrides: Partial<Tenant> = {}): Tenant {
     id: 'id-sur',
     slug: 'sur',
     name: 'Barbería Sur',
+    country: 'UY',
     status: 'active',
     isDefault: false,
     createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -136,7 +139,12 @@ export class FakeUsage implements PlatformUsageReader {
 
 /** The writes of the owner of the system on the businesses, in memory. */
 export class FakeLifecycle implements TenantLifecycleWriter {
-  calls: { id: string; status?: string; trialEndsAt?: Date }[] = [];
+  calls: {
+    id: string;
+    status?: string;
+    trialEndsAt?: Date;
+    country?: Country;
+  }[] = [];
   constructor(private readonly tenants: FakeTenants) {}
 
   setStatus(id: string, status: 'active' | 'suspended'): Promise<Tenant> {
@@ -153,6 +161,22 @@ export class FakeLifecycle implements TenantLifecycleWriter {
     if (!row) return Promise.reject(new Error('no such business'));
     row.trialEndsAt = trialEndsAt;
     return Promise.resolve({ ...row });
+  }
+
+  setCountry(id: string, country: Country): Promise<Tenant> {
+    this.calls.push({ id, country });
+    const row = this.tenants.rows.find((r) => r.id === id);
+    if (!row) return Promise.reject(new Error('no such business'));
+    row.country = country;
+    return Promise.resolve({ ...row });
+  }
+}
+
+/** How many bookings each business made, in memory. */
+export class FakeBookingCounter implements TenantBookingCounter {
+  counts = new Map<string, number>();
+  count(tenantId: string): Promise<number> {
+    return Promise.resolve(this.counts.get(tenantId) ?? 0);
   }
 }
 
@@ -268,6 +292,7 @@ export class FakeInvitations implements BusinessInvitations {
         id,
         slug,
         name: String(draft.businessName),
+        country: draft.country as Country,
         trialEndsAt: new Date('2026-12-17T10:00:00.000Z'),
         emailVerifiedAt: null,
       }),
@@ -313,6 +338,7 @@ export function buildPlatform(options: { now?: Date } = {}) {
   const admin = new FakeSubscriptionAdmin(subscriptions);
   const metricsCache = new FakeMetricsCache();
   const eraser = new FakeEraser(tenants);
+  const bookingCounter = new FakeBookingCounter();
   const invitations = new FakeInvitations(tenants);
   return {
     invitations,
@@ -327,5 +353,6 @@ export function buildPlatform(options: { now?: Date } = {}) {
     admin,
     metricsCache,
     eraser,
+    bookingCounter,
   };
 }

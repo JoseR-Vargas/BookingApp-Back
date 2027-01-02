@@ -8,6 +8,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import { Country } from '../../../../shared/domain/country';
 import { unscoped } from '../../../../shared/infrastructure/tenancy/unscoped';
 import { TenantLifecycleWriter } from '../../../application/ports/tenant-lifecycle.port';
 import { Tenant, TenantStatus } from '../../../domain/tenant';
@@ -27,6 +28,10 @@ export class MongoTenantLifecycle implements TenantLifecycleWriter {
 
   async setTrialEndsAt(id: string, trialEndsAt: Date): Promise<Tenant> {
     return this.update(id, { trialEndsAt });
+  }
+
+  async setCountry(id: string, country: Country): Promise<Tenant> {
+    return this.update(id, { country });
   }
 
   /** Implements `TenantEmailVerifier` (spec 34). */

@@ -27,7 +27,7 @@ import { SystemClock } from './infrastructure/system.clock';
  */
 @Module({
   imports: [
-    // The business of the request, for the manifest (spec 37).
+    // The business of the request, for the manifest (spec 37) and its country (spec 60).
     TenancyModule,
     MongooseModule.forFeature([
       { name: BrandingRecord.name, schema: BrandingSchema },

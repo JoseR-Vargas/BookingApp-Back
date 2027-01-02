@@ -38,7 +38,7 @@ covered by the test suite.
 | Read the signals of every business (plan, state, size, use)  | Read the data of a client (no names, emails or phones)        |
 | Count the bookings of every business (by professional, service and location) | Export the data of a business                      |
 | Suspend a business (its routes answer `403`, nothing is deleted) | Charge a business (the gateway does, spec 23)          |
-| Reactivate a business, extend its trial, change its plan by hand | Audit the changes of a business in detail              |
+| Reactivate a business, extend its trial, change its plan or its country by hand | Audit the changes of a business in detail              |
 | Read the metrics of the installation                          | Read the metrics of a business inside the panel of its owner   |
 
 ## The routes
@@ -56,6 +56,7 @@ The list of the businesses of the installation.
       "id": "6a1b2c3d4e5f60718293a4b5",
       "slug": "barberia-sur",
       "name": "Barbería Sur",
+      "country": "UY",
       "status": "active",
       "plan": { "id": "pro", "name": "Pro" },
       "subscriptionStatus": "active",
@@ -72,6 +73,7 @@ The list of the businesses of the installation.
 | -------------------- | ------------------------------------------------------------------------------------------- |
 | `id`                 | The id of the business (the `_id` of its document). It is the `:id` of the other routes.       |
 | `slug`, `name`       | The business as it shows.                                                                     |
+| `country`            | `UY` or `AR`. It fixes the currency of the business (spec 60).                                |
 | `status`             | `active` or `suspended`.                                                                      |
 | `plan`               | `{ id, name }` of the plan it pays; `null` when it has no subscription (spec 23).              |
 | `subscriptionStatus` | `active`, `trialing`, `past_due` or `canceled`; `null` without a subscription. A subscription cancelled at the end of its period reads `canceled`. |
@@ -91,9 +93,13 @@ zod schema and the same rules:
   "businessName": "Barbería Sur",
   "adminName": "Ana",
   "email": "ana@example.com",
-  "slug": "barberia-sur"
+  "slug": "barberia-sur",
+  "country": "AR"
 }
 ```
+
+`country` is required and may be `UY` or `AR`, whatever `SIGNUP_COUNTRIES` says (spec 60). Without it the
+answer is `400` `Elige el país del negocio.`; with an unknown one, `400` `El país no está disponible.`
 
 `slug` is optional and derived from the name, like the signup. The business is created with the
 provisioning of the signup (the "Principal" location and the schedule, the trial Pro of 21 days with
@@ -216,6 +222,19 @@ new one.
 - `409` `Este negocio ya está en el plan Pro.` (there is no change to record).
 - `404` `Negocio no encontrado.`
 
+### `PATCH /api/platform/tenants/:id/country` (spec 60)
+
+Body `{ "country": "AR" }`: corrects the country of the business, and with it its currency. It is refused
+once the business has any booking, cancelled ones included, because the stored amounts would be read in
+another currency. The same country answers the business and changes nothing. The change is recorded in
+the log of the system with the old country and the new one.
+
+`200 { "business": { ... } }`.
+
+- `400` `El país no está disponible.`
+- `409` `No se puede cambiar el país: el negocio ya tiene reservas.`
+- `404` `Negocio no encontrado.`
+
 ### `DELETE /api/platform/tenants/:id`
 
 Deletes the business and **everything of it**: its bookings (with the data of its clients), its
@@ -282,6 +301,7 @@ Every manual action of the owner leaves a trace in the log of the system (the
 
 ```
 Cambio manual de plan del negocio 6a1b2c3d4e5f60718293a4b5: de gratis a pro.
+Cambio de país del negocio 6a1b2c3d4e5f60718293a4b5: de UY a AR.
 Negocio 6a1b2c3d4e5f60718293a4b5 suspendido por el dueño del sistema.
 Negocio 6a1b2c3d4e5f60718293a4b5 reactivado por el dueño del sistema.
 Prueba del negocio 6a1b2c3d4e5f60718293a4b5 extendida: 7 días (nuevo límite 2026-12-05T10:00:00.000Z).

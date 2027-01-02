@@ -19,7 +19,12 @@ import {
 import { TenantService } from '../../../tenancy/application/tenant.service';
 import { DEFAULT_STORAGE_QUOTA_BYTES } from '../../../tenancy/domain/storage.rules';
 import { newTrial } from '../../../tenancy/domain/trial.rules';
+import { chooseSignupCountry } from '../../domain/signup-country.rules';
 import { SignupDraft, validateSignup } from '../../domain/signup.rules';
+import {
+  SIGNUP_COUNTRIES,
+  SignupCountries,
+} from '../ports/signup-countries.port';
 import {
   TRIAL_PLAN_STARTER,
   TrialPlanStarter,
@@ -51,6 +56,8 @@ import { ProvisionBusinessUseCase } from './provision-business.use-case';
 
 export interface SignUpCommand extends SignupDraft {
   userAgent?: string;
+  /** The country of the business (spec 60); optional while only one is enabled. */
+  country?: unknown;
   /** The paid plan the owner wants to try (spec 35); the plan Pro when it is absent or is not one. */
   planId?: unknown;
 }
@@ -79,12 +86,18 @@ export class SignUpBusinessUseCase {
     private readonly issueVerification: IssueEmailVerificationUseCase,
     @Inject(SIGNUP_CHECKOUT_STARTER)
     private readonly checkout: SignupCheckoutStarter,
+    @Inject(SIGNUP_COUNTRIES) private readonly countries: SignupCountries,
   ) {}
 
   async execute(command: SignUpCommand): Promise<Result<SignUpOutcome>> {
     const valid = validateSignup(command);
     if (!valid.ok) return valid;
     const signup = valid.value;
+    const country = chooseSignupCountry(
+      command.country,
+      this.countries.enabled(),
+    );
+    if (!country.ok) return country;
 
     // One trial per mailbox, and the owner confirms the email (spec 34). Off only in development and tests.
     const mode = this.policy.mode();
@@ -109,6 +122,7 @@ export class SignUpBusinessUseCase {
         this.tenants.create({
           slug: signup.slug,
           name: signup.businessName,
+          country: country.value,
           trial,
           storageQuotaBytes: DEFAULT_STORAGE_QUOTA_BYTES,
           pendingEmailVerification: mode === 'email',

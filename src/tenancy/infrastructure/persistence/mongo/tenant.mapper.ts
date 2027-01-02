@@ -1,4 +1,5 @@
 import { NewTenant, Tenant } from '../../../domain/tenant';
+import { DEFAULT_COUNTRY } from '../../../../shared/domain/country';
 import {
   DEFAULT_REMINDER_HOURS_BEFORE,
   DEFAULT_REMINDER_TEMPLATE,
@@ -32,6 +33,7 @@ export function toTenant(record: TenantRecord): Tenant {
     id: String(record._id as unknown as string),
     slug: record.slug,
     name: record.name,
+    country: record.country ?? DEFAULT_COUNTRY,
     status: record.status,
     isDefault: record.isDefault,
     createdAt: record.createdAt,
@@ -54,6 +56,7 @@ export function toNewTenantRecord(
   return {
     slug: tenant.slug,
     name: tenant.name,
+    country: tenant.country,
     status: tenant.status,
     isDefault: tenant.isDefault,
     createdAt: tenant.createdAt,

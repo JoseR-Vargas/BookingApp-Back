@@ -37,6 +37,7 @@ export class Tenants implements TenantReader, TenantWriter {
     id: `id-${slug}`,
     slug,
     name: slug,
+    country: 'UY',
     status: 'active',
     isDefault: false,
     createdAt: NOW,
